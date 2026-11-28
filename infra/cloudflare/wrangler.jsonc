@@ -57,5 +57,10 @@
 
   "observability": {
     "enabled": true
+  },
+
+  "vars": {
+    // Claude にくつしたの画像を見せるための、公開しているサイトの URL（最後の / なし）
+    "SOCK_IMAGE_BASE_URL": "https://hackathon-ito-app.team-kutsushita.workers.dev/"
   }
 }
