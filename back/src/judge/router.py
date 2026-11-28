@@ -14,16 +14,24 @@ service.judge_sync() で呼ばれる（back/src/drawings.py の make_result）�
 | GET | /api/dev/status | 分析の状態（モデル、AI、印象ごとの境目）（DEV=1 のときだけ） |
 | GET | /api/dev/judgments/{id} | 確定（/api/drawings）で残した判定の中身（DEV=1 のときだけ） |
 | POST | /api/dev/samples | 調整用のサンプルを保存（DEV=1 のときだけ） |
+| GET | /api/analysis/status | 分析ツール（フロントの #analysis）向けの状態。合言葉（X-Analysis-Passcode）が要る。本番でも使える |
+| GET | /api/analysis/judgments/{id} | 分析ツール向けの判定の中身。合言葉が要る。本番でも使える |
+
+分析ツールの合言葉: back/src/resources/analysis.json の passcode_sha256（合言葉の SHA-256）。
+環境変数 ANALYSIS_PASSCODE があれば、そちらを使う。DEV=1 のときは合言葉なしで使える。
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
 from . import catalog, service
@@ -95,10 +103,8 @@ def playground() -> str:
     return (Path(__file__).resolve().parent / "playground.html").read_text(encoding="utf-8")
 
 
-@router.get("/dev/status", include_in_schema=False)
-def dev_status() -> dict:
-    """開発用の確認ページ（front の #dev）向け: モデル・AI・印象ごとの境目の、いまの状態。"""
-    _require_dev()
+def _status() -> dict:
+    """モデル・AI・印象ごとの境目の、いまの状態（分析ツール・確認ページ向け）"""
     from .impression import adaptive
     from .impression.model import get_model
     from .llm import usage
@@ -122,10 +128,8 @@ def dev_status() -> dict:
     }
 
 
-@router.get("/dev/judgments/{drawing_id}", include_in_schema=False)
-def dev_judgment(drawing_id: str) -> dict:
-    """確定（POST /api/drawings）で残した判定の中身（judgments/<id>.json）。"""
-    _require_dev()
+def _judgment(drawing_id: str) -> dict:
+    """確定（POST /api/drawings）で残した判定の中身（judgments/<id>.json）"""
     from src import storage
 
     if not re.fullmatch(r"[0-9a-f]{32}", drawing_id):
@@ -134,6 +138,58 @@ def dev_judgment(drawing_id: str) -> dict:
     if data is None:
         raise HTTPException(status_code=404, detail="判定の中身がありません（分析が失敗したときは残りません）")
     return json.loads(data)
+
+
+@router.get("/dev/status", include_in_schema=False)
+def dev_status() -> dict:
+    """開発用（DEV=1）: 分析の状態"""
+    _require_dev()
+    return _status()
+
+
+@router.get("/dev/judgments/{drawing_id}", include_in_schema=False)
+def dev_judgment(drawing_id: str) -> dict:
+    """開発用（DEV=1）: 判定の中身"""
+    _require_dev()
+    return _judgment(drawing_id)
+
+
+# ---------- 分析ツール（フロントの #analysis。合言葉があれば本番でも使える） ----------
+
+_ANALYSIS_CONFIG = Path(__file__).resolve().parents[1] / "resources" / "analysis.json"
+
+
+def _require_analysis(passcode: str | None) -> None:
+    """合言葉を確かめる。DEV=1 のときは要らない。合言葉が決まっていなければ使えない（404）"""
+    if settings.dev:
+        return
+    plain = os.environ.get("ANALYSIS_PASSCODE")
+    if plain:
+        expected = hashlib.sha256(plain.encode("utf-8")).hexdigest()
+    else:
+        try:
+            expected = json.loads(_ANALYSIS_CONFIG.read_text(encoding="utf-8")).get("passcode_sha256")
+        except (OSError, ValueError):
+            expected = None
+    if not expected:
+        raise HTTPException(status_code=404, detail="Not Found")
+    given = hashlib.sha256((passcode or "").encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(given, expected):
+        raise HTTPException(status_code=401, detail="合言葉が違います")
+
+
+@router.get("/analysis/status", include_in_schema=False)
+def analysis_status(x_analysis_passcode: str | None = Header(None)) -> dict:
+    """分析ツール: 分析の状態（合言葉が要る）"""
+    _require_analysis(x_analysis_passcode)
+    return _status()
+
+
+@router.get("/analysis/judgments/{drawing_id}", include_in_schema=False)
+def analysis_judgment(drawing_id: str, x_analysis_passcode: str | None = Header(None)) -> dict:
+    """分析ツール: 判定の中身（合言葉が要る）"""
+    _require_analysis(x_analysis_passcode)
+    return _judgment(drawing_id)
 
 
 @router.get("/dev/sock-image/{sock_id}", include_in_schema=False)

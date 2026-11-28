@@ -1,10 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { LetterStage } from "./pages/LetterStage";
 import { loadUserName, saveUserName } from "./userName";
 
 /** 書く画面のアドレス（例: http://localhost:5173/#write）。最初の画面は # なし。 */
 const WRITE_HASH = "#write";
 const COLLECTION_HASH = "#collection";
+/**
+ * 分析ツール（判定の中身を見るページ。合言葉で開く。front/src/pages/AnalysisPage.tsx）。
+ * ふだんの画面からは行けず、アドレスに #analysis を付けて開く。中身は開いたときにだけ読み込む。
+ */
+const ANALYSIS_HASH = "#analysis";
+const AnalysisPage = lazy(() => import("./pages/AnalysisPage").then((m) => ({ default: m.AnalysisPage })));
+
+function isAnalysis() {
+  return window.location.hash === ANALYSIS_HASH;
+}
 
 type Screen = "start" | "write" | "collection";
 
@@ -20,7 +30,7 @@ function screenFromAddress(): Screen {
   if (window.location.hash === COLLECTION_HASH) {
     return "collection";
   }
-  if (window.location.hash !== "") {
+  if (window.location.hash !== "" && !isAnalysis()) {
     window.history.replaceState(
       null,
       "",
@@ -32,12 +42,16 @@ function screenFromAddress(): Screen {
 
 function App() {
   const [screen, setScreen] = useState(screenFromAddress);
+  const [analysis, setAnalysis] = useState(isAnalysis);
   /** 靴下図鑑を、どの画面から開いたか（戻る先） */
   const collectionFrom = useRef<Screen>("start");
 
   // ブラウザの「戻る」「進む」や、アドレスの書き換えに合わせる
   useEffect(() => {
-    const update = () => setScreen(screenFromAddress());
+    const update = () => {
+      setScreen(screenFromAddress());
+      setAnalysis(isAnalysis());
+    };
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
@@ -70,6 +84,14 @@ function App() {
     } else {
       handleHome();
     }
+  }
+
+  if (analysis) {
+    return (
+      <Suspense fallback={<p>読み込み中…</p>}>
+        <AnalysisPage />
+      </Suspense>
+    );
   }
 
   // 最初の画面・書く画面・靴下図鑑は、同じ机・同じ紙の上で中身だけを入れ替える。
