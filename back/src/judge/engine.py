@@ -29,7 +29,12 @@ from .schemas import GeometryResult
 # 品質点は「みんなの平均 = 50、標準偏差 = 15」になるよう正規化する。
 # 境界は正規分布でおよそ 10% / 20% / 40% / 20% / 10% に分かれる位置
 QUALITY_BOUNDS = (31, 42, 58, 69)   # Q1 < 31 <= Q2 < 42 <= Q3 < 58 <= Q4 < 69 <= Q5
-IS_TO_MIN_GEOMETRY = 35
+# 「と」と読めない（not_to。レアの「片方だけの靴下」）とみなすのは、はっきり「と」でないときだけ:
+#   お手本の「と」との一致がとても低い、または、形の近い字（ト・こ・し・て）のほうが大きな差で近い。
+# 手書きの「と」でも「し」などが数点上回ることはよくあるので、少しの差では「と」でないとはしない
+# （2026-11-29、開発者用の確認ページの 28 件で 29% が not_to になり、出すぎたため。35 点・差 0 から変えた）
+IS_TO_MIN_GEOMETRY = 25
+NOT_TO_MARGIN = 20
 
 
 def quality_rank(score: float) -> int:
@@ -63,7 +68,7 @@ def analyze(points_list, pointer_types, canvas) -> Analysis:
     strokes = [a[:, :3] for a in inp.kept]
     geo = evaluate(TARGET, strokes, inp.pointer_types)
     others = {c: evaluate(c, strokes, inp.pointer_types).total for c in DISTRACTORS}
-    is_to = geo.total >= IS_TO_MIN_GEOMETRY and geo.total >= max(others.values())
+    is_to = geo.total >= IS_TO_MIN_GEOMETRY and max(others.values()) - geo.total < NOT_TO_MARGIN
     matched = {p.stroke: p.matched_user_stroke for p in geo.per_stroke}
     order_reversed = (
         len(inp.kept) == 2 and matched.get(1) == 2 and matched.get(2) == 1
