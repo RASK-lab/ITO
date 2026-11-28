@@ -1,18 +1,20 @@
-"""分析から見た、くつした 50 種の台帳。
+"""分析から見た、くつしたの台帳（いまは 34 足: 印象 4 種 × 綺麗さ 5 段の 20 足 ＋ 幻 14 足）。
 
 台帳そのものはチームで共通の `back/src/resources/socks.json`（`src/socks.py` が読む）を使う。
 正は `data/socks/socks.json` で、写しの作り方は docs/socks.md にある。分析側では写しを持たない。
 
-台帳の各くつしたは「印象（classification.feature）10 種 × 綺麗さ（classification.beauty）1〜5」の
-50 マスに 1 足ずつ割り当てられている。分析は印象と品質ランク（＝綺麗さ）を決めて、
-そのマスのくつしたの ID（例: `REGAL-01`）を返す。
+台帳の通常のくつしたは「印象（classification.feature）× 綺麗さ（classification.beauty）1〜5」の
+マスに 1 足ずつ割り当てられている。分析は印象と品質ランク（＝綺麗さ）を決めて、
+そのマスのくつしたの ID（例: `HEIR-01`）を返す。
 
-- 印象は、分類モデルが出す 4 種（MODEL_IMPRESSIONS）だけを使う。残りの 6 種（雑・繊細・達筆・
-  不器用・暖かい・冷たい）の列は、ふだんは出ない（学習していないため）。
+- 印象は、分類モデルが出す 4 種（MODEL_IMPRESSIONS）だけを使う。台帳にあるのも、この 4 種の列（20 マス）。
+  以前の台帳にあった残りの 6 種（雑・繊細・達筆・不器用・暖かい・冷たい）の列は、靴下の入れ替え
+  （60 足 → 34 足）で無くなった。分類モデルが出さない印象なので、分析には影響しない。
 - レア（幻。特別な書き方で出るくつした）は、台帳の `classification.special` を持つ項目。
   analysis/rare.py の書き方の名前と、台帳の special の名前が違うものは SPECIAL_ALIASES で対応させる。
 - 「とても強い印象」は、台帳に `special` が `strong_<印象>`（例: strong_kawaii）のくつしたがあればそれ、
-  無ければ印象ごとに決めた激レアのくつした（STRONG_IMPRESSION_SOCKS）が出る。
+  無ければ印象ごとに決めたくつした（STRONG_IMPRESSION_SOCKS）が出る。いまの台帳には 4 種とも専用の
+  くつした（RARE-11〜14）があるので、STRONG_IMPRESSION_SOCKS も同じ 4 足を指している。
 """
 
 from __future__ import annotations
@@ -23,7 +25,6 @@ from pathlib import Path
 
 from src import socks as socks_ledger
 
-from .analysis.axes import IMPRESSIONS
 from .settings import settings
 
 QUALITY_RANKS = (1, 2, 3, 4, 5)
@@ -41,12 +42,14 @@ MODEL_IMPRESSIONS = ("kawaii", "kakkoii", "teinei", "koseiteki")
 # 分析の書き方の名前 → 台帳の special の名前（台帳では「丁寧すぎるほど丁寧」な一足が marketplace）
 SPECIAL_ALIASES = {"masterpiece": "marketplace"}
 
-# 「とても強い印象」で出るくつした。印象ごとに、ふだんは出ない列の激レアから、近い雰囲気のものを選んだ
+# 「とても強い印象」で出るくつした（台帳に special: strong_<印象> の項目が無いときの予備）。
+# 靴下の入れ替えで、以前ここに書いてあった APEX-01・02・04・05 は台帳から無くなった。
+# いまは、台帳にある専用の 4 足（special が strong_<印象>）と同じ ID を指す。
 STRONG_IMPRESSION_SOCKS = {
-    "kawaii": "APEX-02",     # 永遠の聖夜（暖かい）: 深紅のベルベットと雪白の毛皮
-    "kakkoii": "APEX-01",    # 北極星の戴冠（冷たい）: 夜空色の絹と銀の星図
-    "teinei": "APEX-05",     # 白銀の一筆（達筆）: 白銀の絹に墨色と金の線
-    "koseiteki": "APEX-04",  # 夜明けのオーロラ（個性的）: 偏光する糸のオーロラ
+    "kawaii": "RARE-11",     # 子うさぎの苺靴下
+    "kakkoii": "RARE-12",    # 稲妻の夜装
+    "teinei": "RARE-13",     # 揃い目の菱刺し
+    "koseiteki": "RARE-14",  # 三色の月継ぎ
 }
 
 # リポジトリの直下（back/src/judge/catalog.py から 3 つ上）。コンテナの中には無い。
@@ -175,7 +178,11 @@ def description(sid: str) -> dict:
 
 
 def check() -> list[str]:
-    """台帳の不備（50 マスの欠け・知らない印象名・知らない special）を返す。空なら問題なし。"""
+    """台帳の不備（マスの欠け・知らない印象名・知らない special）を返す。空なら問題なし。
+
+    マスがそろっているかは、分類モデルが出す印象（MODEL_IMPRESSIONS の 4 種）× 綺麗さ 5 段の 20 マスで見る。
+    分析が返すのは、この 20 マスと幻だけなので、ほかの印象の列は台帳に無くてよい。
+    """
     from .analysis.rare import NOTES
 
     known = set(NOTES) | set(SPECIAL_ALIASES.values()) | {f"strong_{imp}" for imp in MODEL_IMPRESSIONS}
@@ -191,7 +198,7 @@ def check() -> list[str]:
         elif c.get("feature") not in FEATURE_TO_IMPRESSION:
             problems.append(f"{it['id']}: 知らない印象 {c.get('feature')}")
     grid = _grid()
-    for imp in IMPRESSIONS:
+    for imp in MODEL_IMPRESSIONS:
         for q in QUALITY_RANKS:
             if (imp, q) not in grid:
                 problems.append(f"{imp} × 綺麗さ{q}: くつしたが無い")

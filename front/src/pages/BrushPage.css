@@ -1,0 +1,63 @@
+/*
+ * ブラシ選び。靴下図鑑と同じ紙・同じ組み（CollectionPage.css の zukan-*）を使い、
+ * 見本の線を 2 列に並べる。選んでいるブラシには、封蝋の赤の細い下線。
+ */
+.brush-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--u) * 2.4) calc(var(--u) * 2.4);
+}
+
+.brush-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: calc(var(--u) * 0.6) 0 calc(var(--u) * 0.9);
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  background: none;
+  border: none;
+  border-bottom: 1px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.5s ease;
+}
+
+.brush-item__sample {
+  display: block;
+  width: 92%;
+  aspect-ratio: 2;
+  color: #2a1808; /* インクの色（書く枠と同じ） */
+  transition: transform 1.1s cubic-bezier(0.22, 0.61, 0.26, 1);
+}
+
+.brush-item:hover .brush-item__sample,
+.brush-item:focus-visible .brush-item__sample {
+  transform: translateY(-3px) rotate(-1.5deg);
+}
+
+.brush-item__name {
+  margin-top: calc(var(--u) * 0.4);
+  font-size: max(11px, calc(var(--u) * 2.1));
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+}
+
+.brush-item__note {
+  margin-top: 0.1em;
+  font-size: max(9px, calc(var(--u) * 1.65));
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+.brush-item.is-on {
+  border-bottom-color: var(--seal);
+}
+
+.brush-item.is-on .brush-item__name {
+  color: var(--seal);
+}

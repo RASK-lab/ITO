@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
-import { StartPage } from "./pages/StartPage";
-import { WritePage } from "./pages/WritePage";
-import { CollectionPage } from "./pages/CollectionPage";
+import { useEffect, useRef, useState } from "react";
+import { LetterStage } from "./pages/LetterStage";
 import { loadUserName, saveUserName } from "./userName";
 
 /** 書く画面のアドレス（例: http://localhost:5173/#write）。最初の画面は # なし。 */
@@ -34,6 +32,8 @@ function screenFromAddress(): Screen {
 
 function App() {
   const [screen, setScreen] = useState(screenFromAddress);
+  /** 靴下図鑑を、どの画面から開いたか（戻る先） */
+  const collectionFrom = useRef<Screen>("start");
 
   // ブラウザの「戻る」「進む」や、アドレスの書き換えに合わせる
   useEffect(() => {
@@ -48,8 +48,8 @@ function App() {
     window.location.hash = WRITE_HASH;
   }
 
-  // 開発中だけの近道。書く画面から、最初の画面に戻る。
-  function handleBack() {
+  // 最初の画面（ホーム）に戻る。書く画面の「ホームへ戻る」と、最初の画面から開いた図鑑の「戻る」で使う。
+  function handleHome() {
     window.history.pushState(
       null,
       "",
@@ -58,28 +58,31 @@ function App() {
     setScreen("start");
   }
 
-  if (screen === "start") return (
-    <StartPage
-      onStart={handleStart}
-      onCollection={() => { window.location.hash = COLLECTION_HASH; }}
-    />
-  );
+  // 靴下図鑑を開く。どの画面から開いたかを覚えておき、戻るときにそこへ帰す。
+  function handleCollection() {
+    if (screen !== "collection") collectionFrom.current = screen;
+    window.location.hash = COLLECTION_HASH;
+  }
 
-  if (screen === "collection") return (
-    <CollectionPage onBack={() => { window.location.hash = ""; }} />
-  );
+  function handleCollectionBack() {
+    if (collectionFrom.current === "write" && loadUserName() !== null) {
+      window.location.hash = WRITE_HASH;
+    } else {
+      handleHome();
+    }
+  }
 
+  // 最初の画面・書く画面・靴下図鑑は、同じ机・同じ紙の上で中身だけを入れ替える。
+  // 部品を付け替えないので、切り替えのフェードが効き、書いた線も残る。
   return (
     <>
-      {/* 画面の左上に重ねて置く。ほかの部品の位置は動かさない。 */}
-      <button
-        type="button"
-        onClick={handleBack}
-        style={{ position: "fixed", top: "1rem", left: "1rem", font: "inherit" }}
-      >
-        戻る
-      </button>
-      <WritePage />
+      <LetterStage
+        screen={screen}
+        onStart={handleStart}
+        onCollection={handleCollection}
+        onCollectionBack={handleCollectionBack}
+        onHome={handleHome}
+      />
     </>
   );
 }

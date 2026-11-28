@@ -1,0 +1,70 @@
+/*
+ * 書く画面のいちばん下の行（front/src/pages/WritePage.tsx）。左に「ホームへ戻る」、右に「靴下図鑑を見る」。
+ * 上のボタン（消去／1つ戻る、ブラシ／確定）と同じ 2 列・同じ間隔にそろえる。寸法は紙の高さの 1%（--u）に比例させる。
+ */
+.write-foot {
+  flex: 0 0 auto;
+  display: flex;
+  gap: calc(var(--u) * 2);
+  margin-top: calc(var(--u) * 0.4);
+}
+
+.write-foot__btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(var(--u) * 5.4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  padding: 0 0.6em;
+  font: inherit;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: max(12px, calc(var(--u) * 2.3));
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.4s ease, border-color 0.4s ease, background-color 0.4s ease;
+}
+
+.write-foot__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ホームへ戻る: 控えめに（細い縁、少し薄い字） */
+.write-foot__btn--home {
+  color: rgba(58, 32, 16, 0.74);
+  background: transparent;
+  border: 1px solid rgba(90, 55, 20, 0.36);
+}
+
+/* 靴下図鑑を見る: 字を濃く、縁を太く、紙より少しだけ濃い地 */
+.write-foot__btn--zukan {
+  color: #2a1808;
+  background: rgba(90, 55, 20, 0.07);
+  border: 1.8px solid rgba(58, 32, 16, 0.66);
+}
+
+.write-foot__btn:hover:not(:disabled),
+.write-foot__btn:focus-visible {
+  color: #7d2630;
+  border-color: #7d2630;
+}
+
+.write-foot__btn--zukan:hover:not(:disabled) {
+  background: rgba(125, 38, 48, 0.06);
+}
+
+.write-foot__mark {
+  font-size: 1.15em;
+  letter-spacing: 0;
+  transform: translateY(-0.05em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .write-foot__btn {
+    transition: none;
+  }
+}

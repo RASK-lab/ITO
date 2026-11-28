@@ -8,7 +8,7 @@ service.judge_sync() で呼ばれる（back/src/drawings.py の make_result）�
 |---|---|---|
 | POST | /api/judge/full | 分析（AI あり）。保存はしない（DEV=1 のときだけ。AI の費用がかかるため） |
 | POST | /api/judge/geometry | 分析（AI なし。速く無料）。保存はしない（DEV=1 のときだけ） |
-| GET | /api/socks | くつした 50 種の台帳（back/src/resources/socks.json の items） |
+| GET | /api/socks | くつしたの台帳（back/src/resources/socks.json の items） |
 | GET | /api/refs/to | 「と」のお手本の点の並び |
 | GET | /api/dev/playground | 手書きで分析を試す確認ページ（DEV=1 のときだけ） |
 | GET | /api/dev/status | 分析の状態（モデル、AI、印象ごとの境目）（DEV=1 のときだけ） |
@@ -74,7 +74,7 @@ def judge_geometry(req: JudgeRequest) -> JudgeResponse:
     return _response(result)
 
 
-@router.get("/socks", summary="くつした 50 種の台帳")
+@router.get("/socks", summary="くつしたの台帳")
 def list_socks() -> list[dict]:
     """back/src/resources/socks.json の items をそのまま返す（id, name, image, classification など）。"""
     return [catalog.item(sid) for sid in catalog.all_ids()]

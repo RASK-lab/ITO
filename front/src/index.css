@@ -1,6 +1,30 @@
+@font-face {
+  font-family: 'Komorebi Gothic';
+  src: url('/fonts/komorebi-gothic.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+ * 英字（A〜Z、a〜z）だけを、「ITO」のロゴと同じ書体・同じ太さ（Dancing Script の 600）で出すための書体。
+ * 書体の並びの先頭に置くと、英字だけがこれで出て、日本語・数字・記号は次の書体（Komorebi Gothic など）で出る。
+ * ファイルは Dancing Script を太さ 600 に固定して英字だけにした物（条件は public/fonts/ito-latin-OFL.txt）。
+ * 筆記体は同じ大きさの指定でも小さく見えるので、少し大きく出す（size-adjust）。
+ */
+@font-face {
+  font-family: 'ITO Latin';
+  src: url('/fonts/ito-latin-600.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0041-005A, U+0061-007A;
+  size-adjust: 118%;
+}
+
 /* デザインを入れるまでの最小限のスタイル（PC のブラウザ向け） */
 :root {
-  font: 16px/1.6 system-ui, sans-serif;
+  font: 16px/1.6 'ITO Latin', system-ui, sans-serif;
   color: #222;
   background: #fff;
 }
@@ -156,11 +180,6 @@ main.start {
   text-align: center;
 }
 
-/* 結果の画面（仮） */
-.result p {
-  text-align: center;
-}
-
 /* くつしたの画像。書く画面の枠と同じ大きさの正方形に収める。 */
 .sock {
   display: block;
@@ -169,109 +188,8 @@ main.start {
   aspect-ratio: 1;
 }
 
-/*
- * シェアの画面（front/src/components/ShareDialog.tsx）。見た目は仮のもの。
- * スマホでは下から出て、画像の下にボタンが 2 列に並ぶ。
- */
-dialog.share {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-  max-height: 100dvh;
-  margin: auto 0 0;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: #fff;
-  overflow: auto;
-}
+/* シェアの画面は front/src/components/ShareDialog.css */
 
-dialog.share::backdrop {
-  background: rgb(0 0 0 / 0.4);
-}
-
-.share-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-}
-
-/* 長押しで保存できるよう、画像のまま出す（背景にしない） */
-.share-card {
-  display: block;
-  width: auto;
-  height: min(45dvh, 400px);
-  border: 1px solid #ccc;
-}
-
-.share-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-/* share-wide: 1 行を使うボタン（名前の長い「Instagram ストーリーズ」と、「とじる」） */
-.share-buttons h2,
-.share-buttons .share-note,
-.share-buttons .share-wide {
-  grid-column: 1 / -1;
-}
-
-.share-buttons h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  text-align: center;
-}
-
-.share-buttons button,
-.share-buttons .share-link {
-  height: 2.75rem;
-  font: inherit;
-  white-space: nowrap;
-}
-
-/* ボタンと同じ見た目にしたリンク（X。アプリを開くために、ボタンではなくリンクにしている） */
-.share-buttons .share-link {
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  border: 1px solid ButtonBorder;
-  border-radius: 0.5rem;
-  background: ButtonFace;
-  color: ButtonText;
-  text-decoration: none;
-}
-
-/* 高さを固定する。文が出ても、ボタンが動かないようにするため。 */
-.share-note {
-  min-height: 3em;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  text-align: center;
-}
-
-/* パソコンでは中央に出て、画像の右にボタンが縦に並ぶ */
-@media (min-width: 720px) {
-  dialog.share {
-    width: auto;
-    margin: auto;
-  }
-
-  .share-body {
-    flex-direction: row;
-  }
-
-  .share-buttons {
-    grid-template-columns: 1fr;
-    width: 14rem;
-  }
-
-  .share-buttons h2 {
-    text-align: left;
-  }
 /* 靴下図鑑（body の grid/place-items を上書きして全幅に広げる） */
 .collection-page {
   width: 100vw;
@@ -488,4 +406,1296 @@ dialog.share::backdrop {
   color: #8090a0;
   font-style: italic;
   margin: 0;
+}
+
+/* ============================================================
+   スタート画面（アニメ風・机の俯瞰シーン）
+   ============================================================ */
+
+.start-scene {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: #6a3010;
+}
+
+/* 背景画像（ビューポートを覆う） */
+.start-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+/*
+ * 動く背景の canvas。下の絵（object-fit: cover）とぴったり重なるように、
+ * 3:2 のまま画面を覆う大きさにして中央に置く（部品は canvas の縦横比が絵と同じである前提）。
+ * 読み込みが終わるまでは見せない（front/src/components/DeskBackground.tsx）。
+ * 中央に置くのに transform は使わない。使うと、大きさに端数が出る画面（例: 412×915、
+ * 画素比 2.625）で canvas だけが画素の境目に丸められ、下の絵と 0.3 画素ほどずれる。
+ */
+.start-amb {
+  /* 箱の大きさ。3:2 より細い画面では、絵の中央を横に詰めるので、deskLayout.ts が上書きする（WindowView.css） */
+  position: absolute;
+  left: calc(50% - var(--bg-w, max(100vw, 150dvh)) / 2);
+  top: calc(50% - var(--bg-h, max(100dvh, 66.6667vw)) / 2);
+  width: var(--bg-w, max(100vw, 150dvh));
+  height: var(--bg-h, max(100dvh, 66.6667vw));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.start-amb.is-ready {
+  opacity: 1;
+}
+
+/* SVGシーンの上に乗る中央コンテンツ */
+.start-center {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2rem;
+  margin-top: 20px;
+}
+
+
+/* ── 左：本 + 封筒 ── */
+.start-left-props {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  flex-shrink: 0;
+  padding-bottom: 1rem;
+}
+
+.start-books {
+  position: relative;
+  width: 112px;
+  height: 92px;
+  transform: rotate(-3deg);
+  filter: drop-shadow(3px 7px 16px rgba(0, 0, 0, 0.55));
+}
+
+.start-book {
+  position: absolute;
+  left: 0;
+  width: 110px;
+  height: 28px;
+}
+
+/* ページ断面（右端） */
+.start-book::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  background: repeating-linear-gradient(
+    to bottom,
+    #d8c8a8, #d8c8a8 1.5px,
+    #c8b898 1.5px, #c8b898 3px
+  );
+}
+
+/* 金の装飾ライン（背表紙） */
+.start-book::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 1.5px;
+  width: 48px;
+  background: rgba(200, 160, 60, 0.55);
+}
+
+.start-book--a {
+  bottom: 0;
+  background: linear-gradient(to right, #1e0e06 2%, #3a2010 15%, #4a2a18 85%, #2a1408 98%);
+}
+.start-book--b {
+  bottom: 28px;
+  transform: translateX(5px);
+  background: linear-gradient(to right, #2a1408 2%, #4a2818 15%, #3a2010 85%, #1e0e06 98%);
+}
+.start-book--c {
+  bottom: 56px;
+  transform: translateX(2px);
+  background: linear-gradient(to right, #180804 2%, #2e1808 15%, #3c2010 85%, #221008 98%);
+}
+
+/* リボン付き封筒 */
+.start-envelope-wrap {
+  position: relative;
+  width: 130px;
+  height: 102px;
+}
+
+.start-ribbon {
+  position: absolute;
+  width: 7px;
+  border-radius: 3.5px;
+  background: linear-gradient(to bottom, #c07888, #d08898, #b56878);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+
+.start-ribbon--l {
+  height: 72px;
+  left: 18px;
+  top: 18px;
+  transform: rotate(-18deg);
+}
+
+.start-ribbon--r {
+  height: 56px;
+  left: 28px;
+  top: 32px;
+  transform: rotate(12deg);
+}
+
+.start-envelope {
+  position: absolute;
+  bottom: 0;
+  left: 4px;
+  width: 118px;
+  height: 80px;
+  background: linear-gradient(165deg, #f5edd8 0%, #ede0c0 100%);
+  border: 1px solid rgba(180, 150, 100, 0.35);
+  border-radius: 2px;
+  box-shadow: 3px 5px 18px rgba(0, 0, 0, 0.38);
+  transform: rotate(-7deg);
+  /* V字フラップ線 */
+  background-image:
+    linear-gradient(to bottom-right, rgba(0,0,0,0.045) 49.6%, transparent 49.6%),
+    linear-gradient(to bottom-left, rgba(0,0,0,0.045) 49.6%, transparent 49.6%),
+    linear-gradient(165deg, #f5edd8 0%, #ede0c0 100%);
+}
+
+/* 封蝋シール（封筒の中央） */
+.start-envelope__seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #c05060 0%, #8b2838 50%, #6a1828 100%);
+  box-shadow: 1px 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* ── 中央：手紙 ── */
+.start-letter {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  /* 高さ基準。狭い画面では幅 90vw に収まる高さ（135vw）で止め、2:3 の比率を保つ。 */
+  --h: min(78dvh, 650px, 135vw);
+  /* 紙の高さの 1%。書く面の寸法は、これに比例させる（紙が小さくても収まるように）。 */
+  --u: calc(var(--h) / 100);
+  height: var(--h);
+  aspect-ratio: 2 / 3;
+
+  /* 紙の外側は画像の透明部分をそのまま生かす（下地の色は敷かない）。
+     中身で箱が伸びても、紙の四辺が切れないように箱いっぱいに伸ばす。 */
+  background: url('/letter-bg-soft.png') center / 100% 100% no-repeat;
+  /* 影は四角ではなく、紙のちぎれた輪郭に沿って落とす。
+     机に置いた紙に見えるよう、縁のすぐ下の濃く短い影を主に、広い影は薄く。 */
+  filter: drop-shadow(1px 2px 2px rgba(30, 12, 2, 0.5))
+    drop-shadow(2px 6px 10px rgba(30, 12, 2, 0.22));
+}
+
+
+/*
+ * 紙の上の中身。最初の画面の中身と、書く画面の中身を同じ場所に重ねて置き、
+ * is-on が付いているほうだけを見せる（front/src/pages/LetterStage.tsx）。
+ * 切り替えは、先にいまの中身が消え、そのあと次の中身が浮かぶ。
+ */
+.letter-layer {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  /* 上の余白を多めに取り、中身全体を少し下げる（ボタンの下の空きを詰める） */
+  padding: 4.2rem 2.4rem 2.2rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
+
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
+}
+
+.letter-layer.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.7s ease 0.45s, visibility 0s linear 0.45s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-layer,
+  .letter-layer.is-on {
+    transition: none;
+  }
+}
+
+/* ── 書く画面の中身（紙がそのまま「と」を書く面になる） ── */
+.letter-layer--write {
+  padding: calc(var(--u) * 7.5) calc(var(--u) * 8.5) calc(var(--u) * 4);
+  justify-content: flex-start;
+  gap: 0;
+}
+
+/*
+ * 枠は塗らず、紙の地をそのまま見せる。書ける範囲は、インクの色の実線で囲む。
+ * 中心の十字の点線は、字の位置の目安（習字の手本の紙と同じ）。CSS の背景なので、
+ * 記録する「と」の画像には写らない。
+ */
+.letter-layer--write .writing-canvas {
+  background:
+    repeating-linear-gradient(to right, rgba(42, 24, 8, 0.3) 0 5px, transparent 5px 10px)
+      center / 100% 1px no-repeat,
+    repeating-linear-gradient(to bottom, rgba(42, 24, 8, 0.3) 0 5px, transparent 5px 10px)
+      center / 1px 100% no-repeat;
+  border: 1.5px solid #2a1808;
+  border-radius: 1px;
+  color: #2a1808; /* 線の色（インク） */
+}
+
+/* 枠の下の案内 */
+.write-guide {
+  flex: 0 0 auto;
+  margin-top: calc(var(--u) * 1.8);
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: max(12px, calc(var(--u) * 2.7));
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  color: #2a1808;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.write-sub {
+  display: flex;
+  gap: calc(var(--u) * 2);
+  margin-top: calc(var(--u) * 1.8);
+}
+
+.write-sub button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(var(--u) * 6);
+  padding: 0;
+  font: inherit;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: max(12px, calc(var(--u) * 2.5));
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  color: #3a2010;
+  background: transparent;
+  border: 1px solid rgba(90, 55, 20, 0.5);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.write-sub button:hover:not(:disabled) {
+  background: rgba(90, 55, 20, 0.08);
+}
+
+.write-sub button:disabled,
+.write-confirm:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.start-form__btn.write-confirm {
+  flex: 0 0 auto;
+  height: calc(var(--u) * 7);
+  font-size: max(13px, calc(var(--u) * 2.8));
+  margin-top: calc(var(--u) * 1.6);
+}
+
+/* ── 書く画面: 左半分にブラシ、右半分に確定 ── */
+.write-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: calc(var(--u) * 2);
+  margin-top: calc(var(--u) * 1.6);
+}
+
+.write-actions .start-form__btn.write-confirm {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.write-brush {
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(var(--u) * 7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  padding: 0 0.4em;
+  font: inherit;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: max(13px, calc(var(--u) * 2.8));
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  color: #3a2010;
+  background: transparent;
+  border: 1px solid rgba(90, 55, 20, 0.5);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.write-brush:hover:not(:disabled) {
+  background: rgba(90, 55, 20, 0.08);
+}
+
+.write-brush:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.write-brush__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.68em;
+  letter-spacing: 0.04em;
+  color: rgba(58, 32, 16, 0.65);
+}
+
+.letter-layer--write .message {
+  flex: 0 0 auto;
+  height: 3em;
+  margin-top: calc(var(--u) * 1);
+  font-size: max(11px, calc(var(--u) * 2));
+  color: #6b1f28;
+}
+
+.letter-layer--write .collection-link {
+  align-self: center;
+  padding: 0.25em 1.4em;
+  font-size: max(11px, calc(var(--u) * 2.1));
+  color: rgba(58, 32, 16, 0.8);
+  border-color: rgba(90, 55, 20, 0.4);
+}
+
+.letter-layer--write .collection-link:hover {
+  color: #7d2630;
+  border-color: #7d2630;
+}
+
+/* 待機中の画面（body の直下に出る。演出を飛ばしたときだけ）を出している間は、机の場面ごと隠す */
+body:has(> main.waiting) .start-scene {
+  display: none;
+}
+
+/*
+ * 結果を机の上に出している間は、机の上の紙を消しておく（front/src/pages/WritePage.tsx が body に印を付ける）。
+ * 印が外れると、2 秒かけてじわっと現れる（夜の机から昼の机へ戻る長さと同じ。WritePage.tsx の TO_DAY_MS）。
+ */
+.start-center {
+  transition: opacity 2s ease;
+}
+
+body.paper-away .start-center {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-center {
+    transition: none;
+  }
+}
+
+.start-letter__catch {
+  margin: 0;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: 1.15rem;
+  color: #2a1808;
+  line-height: 1.9;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.start-letter__divider {
+  width: 55%;
+  height: 1px;
+  background: linear-gradient(to right, transparent, rgba(140, 90, 20, 0.35), transparent);
+  margin: 0.4rem auto;
+}
+
+.start-ito-logo {
+  margin: 0;
+  font-family: 'Dancing Script', cursive;
+  font-size: 3.8rem;
+  font-weight: 600;
+  color: #2a1808;
+  text-align: center;
+  letter-spacing: 0.18em;
+  text-shadow: 1px 1px 3px rgba(180, 120, 40, 0.3);
+  line-height: 1.2;
+}
+
+/* 名前フォーム */
+.start-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.start-form__label {
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: 1.05rem;
+  color: #3a2010;
+}
+
+.start-form__input {
+  box-sizing: border-box;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid rgba(140, 90, 20, 0.45);
+  padding: 0.45rem 0.5rem 0.5rem;
+  font: inherit;
+  /* 打った名前も、紙の上のほかの字と同じ書体にする（指定しないと、ブラウザの標準の書体になる） */
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: 1.3rem;
+  color: #1a0e04;
+  outline: none;
+}
+
+.start-form__input:focus {
+  border-bottom-color: rgba(180, 120, 40, 0.8);
+}
+
+.start-form__btn {
+  /* 机の上の封蝋と同じ赤。紙に押した印のように、平らに置く。 */
+  box-sizing: border-box;
+  width: 100%;
+  height: 2.5rem;
+  font: inherit;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: 1.05rem;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  background: #7d2630;
+  border: none;
+  border-radius: 3px;
+  color: #f3e6cc;
+  cursor: pointer;
+  /* 内側の細い線（封筒の縁取り）と、紙ににじむ薄い影 */
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 230, 204, 0.28),
+    inset 0 0 0 3px #7d2630,
+    inset 0 0 0 4px rgba(243, 230, 204, 0.14),
+    0 1px 3px rgba(60, 20, 10, 0.35);
+  transition: background-color 0.15s, box-shadow 0.15s;
+  margin-top: 0.8rem;
+}
+
+.start-form__btn:hover {
+  background: #8f2d38;
+}
+
+.start-form__btn:active {
+  background: #6b1f28;
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 230, 204, 0.28),
+    inset 0 1px 4px rgba(30, 5, 5, 0.5);
+}
+
+.start-form__btn:focus-visible {
+  outline: 2px solid rgba(125, 38, 48, 0.55);
+  outline-offset: 3px;
+}
+
+/* ── 右：封蝋スタンプ + インク壺 + 羽ペン ── */
+.start-right-props {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  flex-shrink: 0;
+  padding-bottom: 1rem;
+}
+
+/* 封蝋スタンプ */
+.start-seal-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: rotate(12deg);
+  filter: drop-shadow(2px 5px 10px rgba(0, 0, 0, 0.5));
+}
+
+.start-seal-stamp__handle {
+  width: 14px;
+  height: 44px;
+  background: linear-gradient(to right, #5a3010, #8a5020, #6a3818);
+  border-radius: 7px 7px 2px 2px;
+}
+
+.start-seal-stamp__neck {
+  width: 22px;
+  height: 7px;
+  background: linear-gradient(to bottom, #d4a840, #a07820);
+}
+
+.start-seal-stamp__head {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #f5d87a 0%, #d4a030 25%, #a86c18 55%, #7a4a08 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(60, 30, 0, 0.6);
+}
+
+.start-seal-stamp__head span {
+  font-family: 'Dancing Script', cursive;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: rgba(42, 20, 2, 0.82);
+}
+
+/* 羽ペン + インク壺のグループ */
+.start-quill-group {
+  position: relative;
+  width: 75px;
+  height: 220px;
+}
+
+/* 羽ペン */
+.start-quill {
+  position: absolute;
+  left: 10px;
+  top: 0;
+  width: 22px;
+  height: 185px;
+  transform: rotate(18deg);
+  transform-origin: bottom center;
+  z-index: 2;
+}
+
+/* 羽の部分 */
+.start-quill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 112px;
+  background: linear-gradient(
+    160deg,
+    rgba(242, 238, 225, 0.5) 0%,
+    rgba(248, 244, 234, 0.95) 35%,
+    rgba(236, 230, 212, 0.9) 65%,
+    rgba(218, 210, 192, 0.75) 100%
+  );
+  clip-path: polygon(50% 0%, 100% 25%, 90% 80%, 50% 100%, 10% 80%, 0% 25%);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+
+/* 羽軸 */
+.start-quill::after {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3px;
+  height: 168px;
+  background: linear-gradient(
+    to bottom,
+    #e8e0c8 0%, #d0c090 25%, #c0a060 50%, #8a6020 80%, #5a3808 100%
+  );
+  border-radius: 1.5px 1.5px 1px 1px;
+}
+
+/* インク壺 */
+.start-inkwell {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 65px;
+}
+
+.start-inkwell__cap {
+  margin: 0 10px;
+  height: 14px;
+  background: radial-gradient(ellipse at 50% 20%, #e8c860 0%, #c09030 55%, #906810 100%);
+  border-radius: 50% 50% 20% 20% / 70% 70% 30% 30%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.start-inkwell__body {
+  position: relative;
+  width: 65px;
+  height: 56px;
+  background:
+    linear-gradient(135deg,
+      rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.04) 20%,
+      rgba(60, 42, 80, 0.5) 25%, rgba(42, 28, 60, 0.9) 60%,
+      rgba(28, 18, 48, 0.97) 100%
+    );
+  border: 1px solid rgba(180, 155, 110, 0.35);
+  border-radius: 2px;
+  box-shadow:
+    inset 2px 3px 8px rgba(255, 255, 255, 0.08),
+    0 5px 18px rgba(0, 0, 0, 0.6);
+}
+
+/* ガラスの光沢 */
+.start-inkwell__shine {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 10px;
+  height: 18px;
+  background: linear-gradient(to bottom right, rgba(255, 255, 255, 0.18), transparent);
+  border-radius: 2px;
+}
+
+/* 靴下図鑑リンク */
+.collection-link {
+  position: relative;
+  z-index: 2;
+  background: none;
+  border: 1px solid rgba(220, 185, 120, 0.45);
+  color: rgba(240, 210, 145, 0.85);
+  padding: 0.4rem 1.5rem;
+  border-radius: 20px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.collection-link:hover {
+  color: #e8c870;
+  border-color: #c9a84c;
+}
+
+/* ============================================================
+   結果画面（小包を開けると、靴下と手紙が出る）
+   front/src/pages/ResultPage.tsx
+   ============================================================ */
+
+/*
+ * 机の場面（夜の机）の上に、画面いっぱいに重ねて出す。地は塗らず、後ろの夜の机をそのまま見せる
+ * （front/src/pages/WritePage.tsx が body の直下に出す。その間、机の上の紙は消してある）。
+ * 小包は、視点が机へ戻ってくるときには、もう机の上に置いてある（FlyAway の .desk-parcel）。
+ * この画面は、同じ位置・同じ絵の小包を出して引き継ぐので、出るときにフェードさせない。
+ * 並びはスマホを基準にした縦 1 列。広い画面でも、同じ並びを中央に置く。
+ * 動かすのは transform と opacity を基本にする（影や光の filter を動かすと重い）。
+ */
+.result-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+}
+
+/* ---------------------------------------------------------------- 小包 */
+.result-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/*
+ * 小包の箱。画面の中央。絵は 2:3（640×960）。その中で、包みの胴は左右 11%〜89%、上下 10.3%〜89.7%、
+ * 紐の結び目（封蝋の中心）は 51.1%, 44.4% にある。
+ * 位置・大きさ・影は、FlyAway の .desk-parcel と同じにしておくこと（入れ替わるときに跳ねないように）。
+ */
+.result-parcel {
+  --pw: min(64vw, 40dvh, 300px);
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--pw);
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  /* 机に落ちる影（動かさない。浮き沈みは箱ごと transform で動かす） */
+  filter: drop-shadow(0 calc(var(--pw) * 0.05) calc(var(--pw) * 0.07) rgba(0, 0, 0, 0.5));
+  animation: parcel-float 3.4s ease-in-out infinite;
+}
+
+.result-parcel:disabled {
+  cursor: default;
+}
+
+.result-parcel:focus-visible {
+  outline: 2px solid rgba(240, 210, 155, 0.7);
+  outline-offset: 4px;
+}
+
+.result-parcel > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* 置いてある間は、ゆっくり浮き沈みする（置いた位置から始まる）。開けはじめたら、その場に落ち着く */
+@keyframes parcel-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(calc(var(--pw) * -0.025)); }
+}
+
+.result-scene:not(.result-scene--idle) .result-parcel {
+  animation: none;
+}
+
+/* 小包のまわりの、淡い月の色の光。置いてある間は、ゆっくり明滅する（出るときは、じわっと現れる） */
+.result-parcel > .parcel-glow {
+  inset: -12%;
+  width: auto;
+  height: auto;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(215, 225, 255, 0.34), rgba(215, 225, 255, 0) 72%);
+  animation: parcel-glow-in 1.2s ease-out both, parcel-glow 3.4s ease-in-out 1.2s infinite;
+}
+
+@keyframes parcel-glow-in {
+  from { opacity: 0; }
+  to { opacity: 0.45; }
+}
+
+@keyframes parcel-glow {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.result-scene:not(.result-scene--idle) .parcel-glow {
+  animation: none;
+  opacity: 0.75;
+}
+
+/* 包み紙。中央の合わせ目で左右に分ける。それぞれ、外側の辺（胴の左右の縁）が軸 */
+.result-parcel > .parcel-half {
+  width: 50%;
+  background: url('/pic/parcel-wrap.png') no-repeat;
+  background-size: 200% 100%;
+}
+
+.result-parcel > .parcel-half--l {
+  right: auto;
+  background-position: left center;
+  transform-origin: 22% 50%;
+}
+
+.result-parcel > .parcel-half--r {
+  left: auto;
+  background-position: right center;
+  transform-origin: 78% 50%;
+}
+
+/*
+ * ---- ほどく（1.3 秒。どの部品も、長さ 1.3 秒の 1 本の動きにして、% で時刻を決める。1% = 0.013 秒）
+ * 紐は、はじめから引くだけ。少し引いただけで、1 本につながった紐が、反対の端から順に、一気にほどける
+ * （引き出された長さと、包みに巻いてあった長さは、合わせていない。ほどけるほうが、ずっと速い）。
+ *   0.00〜0.35 秒（〜27%）   封蝋が、その場で薄れて消える
+ *   0.04〜0.26 秒（3〜20%）  引かれた端の先が、右下へ、画面の外まで出ていく
+ *   0.10〜0.75 秒（8〜58%）  紐がほどける。道すじの先頭（反対の端）が、左の端 → 左の輪 → 下の腕 → 上の腕 →
+ *                            左の腕 → 右の腕 → 右上の輪 → 垂れた端、の順に進み、通りすぎた所の紐が消える
+ *   0.75〜1.30 秒（58〜100%）最後の端が、引き出された紐と一緒に、画面の外へ抜けていく
+ * 紐の道すじ（.parcel-route）と、引き出される線（.parcel-strand）は、ResultPage.tsx の SVG にある。道の長さは 100。
+ */
+.result-parcel > .parcel-twine {
+  overflow: visible;
+}
+
+/* 紐の絵を見せる範囲（mask の線）。道すじの先頭が進むと、通りすぎた所が見えなくなる */
+.parcel-route {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 30;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100 300;
+  stroke-dashoffset: 0;
+}
+
+/*
+ * 道すじの 3 本を、a → b → c の順に、続けてほどく。時刻は、線の長さ（a 1233、b 686、c 978）の割合から決めてある
+ * （全体として、はじめは少しゆっくりで、すぐ速くなる）。線を引き直したら、時刻も計算し直すこと。
+ */
+.result-scene--untying .parcel-route--a { animation: parcel-route-a 1.3s linear forwards; }
+.result-scene--untying .parcel-route--b { animation: parcel-route-b 1.3s linear forwards; }
+.result-scene--untying .parcel-route--c { animation: parcel-route-c 1.3s linear forwards; }
+
+@keyframes parcel-route-a {
+  0%, 8.0% { stroke-dashoffset: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.85); }
+  35.2%, 100% { stroke-dashoffset: -100; }
+}
+
+@keyframes parcel-route-b {
+  0%, 35.2% { stroke-dashoffset: 0; animation-timing-function: linear; }
+  45.3%, 100% { stroke-dashoffset: -100; }
+}
+
+@keyframes parcel-route-c {
+  0%, 45.3% { stroke-dashoffset: 0; animation-timing-function: cubic-bezier(0.25, 0.2, 0.6, 1); }
+  58.0%, 100% { stroke-dashoffset: -100; }
+}
+
+.result-scene--untying .parcel-seal {
+  animation: parcel-seal-fade 1.3s linear forwards;
+}
+
+@keyframes parcel-seal-fade {
+  0% { opacity: 1; animation-timing-function: ease-in-out; }
+  27%, 100% { opacity: 0; }
+}
+
+/*
+ * 引き出されていく紐（垂れた端の先から、右下の画面の外まで）。太さと色は、包みの上の紐の絵に合わせる。
+ * 立体の見せ方: 紐は、机の面から手前へ持ち上がりながら出ていく。
+ *   - 線が少し太くなる（近づくほど大きく見える）
+ *   - 影（下の線）が、右下へ離れて、淡くなる
+ *   - 垂れた端の先を軸に、引かれた向きへ振れて、戻る（張った紐のしなり）
+ */
+.parcel-strand {
+  transform-box: view-box;
+  transform-origin: 493px 629px;
+}
+
+.parcel-strand path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 0 300;
+  stroke-dashoffset: 0;
+  opacity: 0;
+}
+
+.parcel-strand__shadow { stroke: rgba(20, 16, 40, 0.42); stroke-width: 11; }
+.parcel-strand__edge { stroke: #7d7890; stroke-width: 10.5; }
+.parcel-strand__cord { stroke: url(#parcel-twine-pattern); stroke-width: 8; }
+
+.result-scene--untying .parcel-strand { animation: parcel-strand-sway 1.3s linear forwards; }
+.result-scene--untying .parcel-strand__edge { animation: parcel-strand 1.3s linear forwards, parcel-strand-edge 1.3s linear forwards; }
+.result-scene--untying .parcel-strand__cord { animation: parcel-strand 1.3s linear forwards, parcel-strand-cord 1.3s linear forwards; }
+.result-scene--untying .parcel-strand__shadow { animation: parcel-strand 1.3s linear forwards, parcel-strand-shadow 1.3s linear forwards; }
+
+@keyframes parcel-strand {
+  0%, 3% { opacity: 0; stroke-dasharray: 0 300; stroke-dashoffset: 0; }
+  4% { opacity: 1; stroke-dasharray: 1 300; stroke-dashoffset: 0; animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1); }
+  20%, 58% { opacity: 1; stroke-dasharray: 100 300; stroke-dashoffset: 0; animation-timing-function: cubic-bezier(0.45, 0.1, 0.7, 1); }
+  100% { opacity: 1; stroke-dasharray: 100 300; stroke-dashoffset: -100; }
+}
+
+/* 手前へ持ち上がるにつれて、少し太くなる */
+@keyframes parcel-strand-cord {
+  0%, 10% { stroke-width: 8; }
+  100% { stroke-width: 12; }
+}
+
+@keyframes parcel-strand-edge {
+  0%, 10% { stroke-width: 10.5; }
+  100% { stroke-width: 15.5; }
+}
+
+/* 影は、紐が浮くほど、右下へ離れて、太く淡くなる */
+@keyframes parcel-strand-shadow {
+  0%, 10% { transform: translate(2px, 3px); stroke-width: 11; stroke: rgba(20, 16, 40, 0.42); }
+  100% { transform: translate(22px, 36px); stroke-width: 22; stroke: rgba(20, 16, 40, 0.14); }
+}
+
+/* 張った紐が、引かれた向きへ振れて、戻る */
+@keyframes parcel-strand-sway {
+  0%, 6% { transform: rotate(0deg); animation-timing-function: ease-in-out; }
+  30% { transform: rotate(-4.5deg); animation-timing-function: ease-in-out; }
+  58% { transform: rotate(2.5deg); animation-timing-function: ease-in-out; }
+  100% { transform: rotate(-1deg); }
+}
+
+.result-scene--opening .parcel-seal,
+.result-scene--opening .parcel-twine,
+.result-scene--revealing .parcel-seal,
+.result-scene--revealing .parcel-twine {
+  opacity: 0;
+}
+
+/*
+ * ---- 開きはじめて、光が画面全体へ広がる（1.7 秒）
+ *   0.00〜0.55 秒  合わせ目の、上に重なっている右側の紙が、手前へ少し起きる。左側も、わずかに浮く
+ *   0.35〜1.70 秒  小包のあった所から、光が四方へ、画面全体へ広がっていく（.result-veil）。
+ *                  長方形の光ではなく、中心から外へ、やわらかく広がる。包みは、ぼやけながら、その光の中へ溶ける
+ * 次の「中身が現れる」で、光が引いていき、そこに靴下と手紙が現れている。
+ * 小包の箱を光らせるのではなく、場面ごと光で切り替える、という見せ方。
+ * ぼかしは、包み紙（左右の半分。画面の中の小さな範囲）にだけ掛ける。光は、透明度と大きさだけを変える。
+ */
+.result-scene--opening .parcel-half--r {
+  animation: parcel-lift-r 1.7s linear forwards;
+}
+
+.result-scene--opening .parcel-half--l {
+  animation: parcel-lift-l 1.7s linear forwards;
+}
+
+@keyframes parcel-lift-r {
+  0% { transform: perspective(900px) rotateY(0deg) scale(1); opacity: 1; filter: blur(0) brightness(1); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  32% { transform: perspective(900px) rotateY(20deg) scale(1); opacity: 1; filter: blur(0) brightness(1.05); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  62% { transform: perspective(900px) rotateY(23deg) scale(1.03); opacity: 0.8; filter: blur(calc(var(--pw) * 0.035)) brightness(1.12); animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1); }
+  88%, 100% { transform: perspective(900px) rotateY(24deg) scale(1.06); opacity: 0; filter: blur(calc(var(--pw) * 0.07)) brightness(1.2); }
+}
+
+@keyframes parcel-lift-l {
+  0%, 5% { transform: perspective(900px) rotateY(0deg) scale(1); opacity: 1; filter: blur(0) brightness(1); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  34% { transform: perspective(900px) rotateY(-8deg) scale(1); opacity: 1; filter: blur(0) brightness(1.05); animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1); }
+  62% { transform: perspective(900px) rotateY(-9deg) scale(1.03); opacity: 0.8; filter: blur(calc(var(--pw) * 0.035)) brightness(1.12); animation-timing-function: cubic-bezier(0.4, 0, 0.7, 1); }
+  88%, 100% { transform: perspective(900px) rotateY(-10deg) scale(1.06); opacity: 0; filter: blur(calc(var(--pw) * 0.07)) brightness(1.2); }
+}
+
+/* 小包は、光に溶けたあとは出さない */
+.result-scene--revealing .result-stage {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/*
+ * 画面全体へ広がる光。画面の中央（小包のあった所）に中心を置いた、大きな円のぼかし。
+ * 小さい所から広がって、画面のすみまで届く。光の色は、まわり（夜の机の月明かり）に合わせた、青みがかった淡い色。
+ */
+.result-veil {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 260vmax;
+  height: 260vmax;
+  margin: -130vmax 0 0 -130vmax;
+  border-radius: 50%;
+  /* 色と濃さは、靴下のレア度ごとに ResultPage.tsx が渡す（--veil-a 中心 / --veil-b 中ほど / --veil-c 外側、--veil-k 濃さ）。
+     渡されないときは、夜の机に差している月明かり（青みがかった淡い光）。真っ白にはしない */
+  --k: var(--veil-k, 0.82);
+  background: radial-gradient(closest-side,
+    rgba(var(--veil-a, 216, 226, 248), calc(0.8 * var(--k))) 0%,
+    rgba(var(--veil-a, 216, 226, 248), calc(0.74 * var(--k))) 14%,
+    rgba(var(--veil-b, 200, 214, 244), calc(0.64 * var(--k))) 38%,
+    rgba(var(--veil-c, 164, 178, 226), calc(0.36 * var(--k))) 70%,
+    rgba(var(--veil-c, 164, 178, 226), 0) 100%);
+  opacity: 0;
+  transform: scale(0.04);
+  pointer-events: none;
+}
+
+.result-scene--opening .result-veil {
+  animation: result-veil-out 1.7s linear forwards;
+}
+
+@keyframes result-veil-out {
+  0%, 20% { opacity: 0; transform: scale(0.04); animation-timing-function: cubic-bezier(0.35, 0, 0.3, 1); }
+  45% { opacity: 0.85; transform: scale(0.22); animation-timing-function: cubic-bezier(0.3, 0.2, 0.3, 1); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 中身が現れる: 光は、広がったまま、ゆっくり引いていく */
+.result-scene--revealing .result-veil {
+  transform: scale(1);
+  animation: result-veil-in 1.5s cubic-bezier(0.4, 0, 0.5, 1) forwards;
+}
+
+@keyframes result-veil-in {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ---- ヒントテキスト（小包の下。小包の位置は動かさない） ---- */
+.result-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + min(64vw, 40dvh, 300px) * 0.75 + 0.6rem);
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1rem, 4.6vw, 1.35rem);
+  white-space: nowrap;
+  color: rgba(240, 210, 155, 0.9);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  animation: hint-in 1s ease-out 0.4s both, hint-pulse 2.2s ease-in-out 1.4s infinite;
+}
+
+.result-scene:not(.result-scene--idle) .result-hint {
+  animation: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+@keyframes hint-in {
+  from { opacity: 0; }
+  to { opacity: 0.65; }
+}
+
+@keyframes hint-pulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+/* ---------------------------------------------------------------- 中身（靴下 → 手紙 → ボタン の縦 1 列） */
+.result-items {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.5rem, 1.6dvh, 1rem);
+  width: min(92vw, 440px);
+  max-height: 100dvh;
+  padding: 2.5dvh 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+/* 靴下: 小包のあった所の光の中で、ぼやけて淡い所から像を結び、少し上の置き場所へゆっくり上がる */
+.result-items__sock {
+  flex: 0 0 auto;
+  width: min(58vw, 31dvh, 300px);
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+  animation: sock-rise 1.2s cubic-bezier(0.25, 0.6, 0.25, 1) both;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+@keyframes sock-rise {
+  0% { opacity: 0; transform: translateY(11dvh) scale(0.94); filter: blur(14px) brightness(1.15) drop-shadow(0 10px 18px rgba(0, 0, 0, 0)); }
+  45% { opacity: 0.9; filter: blur(5px) brightness(1.06) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.2)); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0) brightness(1) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55)); }
+}
+
+/*
+ * 手紙。紙の絵（letter-bg-soft.png。ちぎれた縁の外は透明）を、縁と中身に切り分けて敷く（border-image）。
+ * こうすると、カードの縦横比が紙の絵と違っても、ちぎれた縁の形がつぶれず、縁の外は後ろの机が透ける。
+ * 影は四角ではなく、紙の輪郭に沿って落とす。
+ */
+.result-items__letter {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  width: 100%;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 24px 20px 26px;
+  border-image-source: url('/letter-bg-soft.png');
+  border-image-slice: 110 90 120 fill;
+  border-image-width: 24px 20px 26px;
+  border-image-repeat: stretch;
+  padding: 0.35rem 0.55rem 0.3rem;
+  color: #2e1800;
+  filter: drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.45)) drop-shadow(2px 8px 14px rgba(0, 0, 0, 0.35));
+  animation: letter-rise 0.8s ease-out 0.7s both;
+}
+
+@keyframes letter-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.result-items__letter-name {
+  margin: 0 0 0.45rem;
+  font-size: clamp(1rem, 4.4vw, 1.15rem);
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  color: #1e0e00;
+}
+
+.result-items__letter-msg {
+  margin: 0;
+  font-size: clamp(0.84rem, 3.75vw, 0.98rem);
+  line-height: 1.78;
+  letter-spacing: 0.02em;
+}
+
+/* 150 字を超える長い文（front/src/resultMessage.ts）。180 字まで、字を少し小さく、行を少し詰めて同じ枠に収める */
+.result-items__letter-msg--long {
+  font-size: clamp(0.8rem, 3.5vw, 0.92rem);
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+}
+
+.result-items__letter > p {
+  transition: opacity 0.35s ease;
+}
+
+/* ---- ボタン（手紙の下）。靴下と手紙が出そろってから現れる ---- */
+.result-buttons {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.2rem;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+}
+
+.result-scene--done .result-buttons {
+  opacity: 1;
+  transform: none;
+}
+
+.result-buttons button {
+  padding: 0.55rem 1.5rem;
+  font: inherit;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  border: 1px solid rgba(240, 210, 155, 0.5);
+  border-radius: 50px;
+  background: rgba(30, 28, 50, 0.45);
+  color: #f0d29a;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.2s;
+}
+
+.result-buttons button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: rgba(60, 55, 90, 0.55);
+}
+
+.result-buttons .result-buttons__share {
+  background: linear-gradient(145deg, #b8922a, #7a5410);
+  border-color: transparent;
+  color: #fff8e8;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.result-buttons .result-buttons__share:hover:not(:disabled) {
+  background: linear-gradient(145deg, #c79f33, #875d14);
+}
+
+/*
+ * ---------------------------------------------------------------- 「もう一度」: 手紙が、書く画面の紙になる
+ * 靴下とボタンが消え、手紙が、書く画面の紙（.start-letter）の位置と大きさまで広がる（1.3 秒）。
+ * 手紙の文は、広がっている間にゆっくり消える。書く画面の中身（枠・案内文・ボタン）は、紙が広がりきって
+ * 本物の紙に入れ替わってから、じわっと現れる（body.paper-fresh）。
+ * 広がりきると、縁の幅も影も書く画面の紙と同じになるので、そこで本物の紙に入れ替えても見え方が変わらない。
+ * 位置と大きさは ResultPage.tsx が px で渡す（style）。ここは、その変化のしかただけを決める。
+ * 夜の机から昼の机へ戻る 2 秒（WritePage の TO_DAY_MS）と、同時に進む。
+ */
+.result-scene.is-leaving {
+  z-index: 5; /* 書く画面の中身（.start-center、z-index 10）より後ろ。机の絵よりは前 */
+  pointer-events: none;
+}
+
+.result-scene.is-leaving .result-items__sock {
+  opacity: 0;
+  transform: translateY(-12px) scale(0.92);
+  animation: none;
+}
+
+.result-scene.is-leaving .result-buttons {
+  opacity: 0;
+  transition-duration: 0.3s;
+}
+
+.result-items__letter.is-leaving {
+  position: fixed;
+  margin: 0;
+  animation: none;
+}
+
+/* 変化のしかたは、広がりはじめてから効かせる（固定した瞬間から効かせると、幅が画面いっぱいから縮む動きになる） */
+.result-items__letter.is-leaving.is-growing {
+  /* 広がりきった所で、書く画面の紙（.start-letter）と同じ影になる */
+  filter: drop-shadow(1px 2px 2px rgba(30, 12, 2, 0.5)) drop-shadow(2px 6px 10px rgba(30, 12, 2, 0.22));
+  transition:
+    left 1.3s cubic-bezier(0.4, 0, 0.2, 1),
+    top 1.3s cubic-bezier(0.4, 0, 0.2, 1),
+    width 1.3s cubic-bezier(0.4, 0, 0.2, 1),
+    height 1.3s cubic-bezier(0.4, 0, 0.2, 1),
+    border-width 1.3s cubic-bezier(0.4, 0, 0.2, 1),
+    border-image-width 1.3s cubic-bezier(0.4, 0, 0.2, 1),
+    filter 1.3s ease;
+}
+
+/* 手紙の文は、広がっている間にゆっくり消す */
+.result-items__letter.is-leaving > p {
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+/*
+ * 手紙が広がっている間の、書く画面の側（WritePage が body に paper-ghost を付ける）。
+ * 紙の入れ物は見せるが、紙の地（絵と影）は描かない。紙の地の役は、広がってくる手紙が受け持つ。
+ * 書く画面の中身は、広がっている間は隠しておく。paper-ghost が外れると、本物の紙の地が同じ位置に現れ、
+ * そのあと中身がじわっと現れる（WritePage が body に paper-fresh を付ける）。
+ */
+body.paper-ghost .start-center {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
+body.paper-ghost .start-letter {
+  background-image: none;
+  filter: none;
+}
+
+body.paper-ghost .letter-layer--write > * {
+  opacity: 0;
+}
+
+body.paper-fresh .letter-layer--write > * {
+  animation: paper-ghost-in 0.8s ease-out both;
+}
+
+@keyframes paper-ghost-in {
+  from { opacity: 0; }
+}
+
+/* 動きを減らす設定: 出入りの動きをやめ、置いた状態をすぐ見せる */
+@media (prefers-reduced-motion: reduce) {
+  .result-parcel,
+  .parcel-glow,
+  .result-veil,
+  .result-hint,
+  .result-items__sock,
+  .result-items__letter,
+  body.paper-fresh .letter-layer--write > * {
+    animation: none;
+  }
+
+  .result-buttons,
+  .result-items__letter.is-leaving.is-growing {
+    transition: none;
+  }
 }

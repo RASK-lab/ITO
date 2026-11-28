@@ -1,0 +1,81 @@
+/*
+ * 「確定」のあとの演出（手紙を封筒に入れる → 窓から飛ばす → 夜になる → 机へ戻る）を飛ばすボタンと、
+ * 飛ばすときに一瞬かける暗転（front/src/pages/WritePage.tsx の handleSkip）。
+ */
+
+/* 右上のボタン。夜の場面にも昼の机にもなじむよう、淡い生成りの字と細い縁だけ。少し遅れて現れる */
+.skip-btn {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.42em 1.05em 0.42em 1.2em;
+  font: inherit;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: 0.86rem;
+  letter-spacing: 0.16em;
+  color: rgba(246, 236, 214, 0.9);
+  background: rgba(20, 16, 24, 0.32);
+  border: 1px solid rgba(246, 236, 214, 0.38);
+  border-radius: 999px;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: pointer;
+  animation: skip-btn-in 0.9s ease 0.8s both;
+  transition: color 0.4s ease, border-color 0.4s ease, background-color 0.4s ease;
+}
+
+.skip-btn:hover,
+.skip-btn:focus-visible {
+  color: #fff8e8;
+  border-color: rgba(246, 236, 214, 0.7);
+  background: rgba(20, 16, 24, 0.46);
+}
+
+.skip-btn__mark {
+  font-size: 1.05em;
+  letter-spacing: 0;
+  transform: translateY(-0.04em);
+}
+
+@keyframes skip-btn-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 暗転。すっと暗くなって（0.3 秒）、その間に夜の机へ切り替え、ゆっくり明ける（0.7 秒） */
+.skip-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0b0a14;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.7s ease;
+}
+
+.skip-veil.is-on {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skip-btn {
+    animation: none;
+  }
+
+  .skip-veil,
+  .skip-veil.is-on {
+    transition: none;
+  }
+}
