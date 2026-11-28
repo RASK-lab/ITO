@@ -8,6 +8,8 @@
   python ml/tools/train.py bench
   # 2. モデルの候補を比べる（重みを固定して特徴を取り出し、分類の部分だけを学習。数分）
   python ml/tools/train.py compare
+  # 2b. 学習し直す範囲（分類の部分だけ／後ろだけ／全体）を、同じ交差検証で比べる（数十分）
+  python ml/tools/train.py cv --backbone resnet18 --unfreeze 1 99 --epochs 10
   # 3. 選んだモデルで本番用を学習し、ONNX に書き出す
   python ml/tools/train.py fit --backbone dinov2_s --unfreeze 1
   # 書き出したモデルで推論してみる
@@ -166,6 +168,21 @@ def load_data(args):
 
 # ---------- compare ----------
 
+def pool_features(model, name: str, export: Path, pool: list[dict], strength, args, device) -> torch.Tensor:
+    """train + val の全部の特徴（V×N×D。0 番は水増しなし）。一度取り出したら保存して使い回す"""
+    cache = RUNS / "features" / export.name / f"{name}-v{args.views}-s{args.seed}-{int(args.no_pretrained)}.pt"
+    if cache.exists():
+        return torch.load(cache)
+    model.eval()
+    views = [run_model(model.features, pool, args, device)]
+    for _ in range(args.views):
+        views.append(run_model(model.features, pool, args, device, Augment(), strength))
+    feats = torch.stack(views)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(feats, cache)
+    return feats
+
+
 def cmd_compare(args) -> None:
     device = pick_device(args.device)
     export, rows, classes, _ = load_data(args)
@@ -182,16 +199,7 @@ def cmd_compare(args) -> None:
         t0 = time.time()
         backbone, info = create_backbone(name, pretrained=not args.no_pretrained)
         model = ImpressionNet(backbone, info, len(classes)).to(device).eval()
-        cache = RUNS / "features" / export.name / f"{name}-v{args.views}-s{args.seed}-{int(args.no_pretrained)}.pt"
-        if cache.exists():
-            feats = torch.load(cache)
-        else:
-            views = [run_model(model.features, pool, args, device)]
-            for _ in range(args.views):
-                views.append(run_model(model.features, pool, args, device, Augment(), strength))
-            feats = torch.stack(views)
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(feats, cache)
+        feats = pool_features(model, name, export, pool, strength, args, device)
         t_feat = time.time() - t0
         pred = np.zeros(len(pool), dtype=np.int64)
         for k in range(FOLDS):
@@ -233,6 +241,42 @@ def evaluate(model, rows, args, device, n_classes) -> dict:
     return metrics.report([r["y"] for r in rows], logits.argmax(1).numpy(), [r["source"] for r in rows], n_classes)
 
 
+def train_epochs(model, train: list[dict], args, device, n_classes: int):
+    """水増ししながら学習する。1 エポックごとに {"epoch", "loss", "seconds"} を返す（途中でやめてよい）"""
+    if args.epochs <= 0:
+        return
+    labels, sources = [r["y"] for r in train], [r["source"] for r in train]
+    strength = balance.augment_strength(labels, 1.0, args.aug_boost)
+    weights = balance.sample_weights(labels, sources,
+                                     args.class_power if args.balance in ("sampler", "both") else 0.0,
+                                     args.source_power)
+    sampler = WeightedRandomSampler(torch.from_numpy(weights), num_samples=len(train), replacement=True)
+    data = loader(train, args, Augment(), strength, sampler=sampler)
+    w_loss = None
+    if args.balance in ("loss", "both"):
+        w_loss = torch.tensor(balance.class_weights(labels, n_classes, args.class_power),
+                              dtype=torch.float32, device=device)
+    params = [{"params": [p for p in model.backbone.parameters() if p.requires_grad], "lr": args.lr_backbone},
+              {"params": list(model.head.parameters()), "lr": args.lr}]
+    params = [g for g in params if g["params"]]
+    opt = torch.optim.AdamW(params, weight_decay=args.wd)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in params],
+                                                total_steps=args.epochs * len(data), pct_start=0.1)
+    for epoch in range(1, args.epochs + 1):
+        set_train_mode(model)
+        t0, total = time.time(), 0.0
+        for x, y, _ in data:
+            x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
+            with autocast(device):
+                loss = F.cross_entropy(model(x).float(), y, weight=w_loss, label_smoothing=args.label_smoothing)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            sched.step()
+            total += loss.item() * len(x)
+        yield {"epoch": epoch, "loss": total / len(train), "seconds": round(time.time() - t0, 1)}
+
+
 def cmd_fit(args) -> None:
     device = pick_device(args.device)
     seed_all(args.seed)
@@ -268,51 +312,24 @@ def cmd_fit(args) -> None:
         print(f"epoch 0（分類の部分だけ）: val macro-F1 {best['score']:.3f}")
 
     # 2. 水増ししながら、まとめて学習し直す（--epochs 0 なら 1 だけ）
-    if args.epochs > 0:
-        weights = balance.sample_weights(labels, sources,
-                                         args.class_power if args.balance in ("sampler", "both") else 0.0,
-                                         args.source_power)
-        sampler = WeightedRandomSampler(torch.from_numpy(weights), num_samples=len(train), replacement=True)
-        data = loader(train, args, Augment(), strength, sampler=sampler)
-        w_loss = None
-        if args.balance in ("loss", "both"):
-            w_loss = torch.tensor(balance.class_weights(labels, len(classes), args.class_power),
-                                  dtype=torch.float32, device=device)
-        params = [{"params": [p for p in model.backbone.parameters() if p.requires_grad], "lr": args.lr_backbone},
-                  {"params": model.head.parameters(), "lr": args.lr}]
-        params = [g for g in params if list(g["params"])]
-        opt = torch.optim.AdamW(params, weight_decay=args.wd)
-        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in params],
-                                                    total_steps=args.epochs * len(data), pct_start=0.1)
-        bad = 0
-        for epoch in range(1, args.epochs + 1):
-            set_train_mode(model)
-            t0, total = time.time(), 0.0
-            for x, y, _ in data:
-                x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
-                with autocast(device):
-                    loss = F.cross_entropy(model(x).float(), y, weight=w_loss, label_smoothing=args.label_smoothing)
-                opt.zero_grad(set_to_none=True)
-                loss.backward()
-                opt.step()
-                sched.step()
-                total += loss.item() * len(x)
-            entry = {"epoch": epoch, "loss": total / len(train), "seconds": round(time.time() - t0, 1)}
-            if val:
-                score = evaluate(model, val, args, device, len(classes))["all"]["macro_f1"]
-                entry["val_macro_f1"] = score
-                if score > best["score"]:
-                    best, bad = {"score": score, "epoch": epoch, "state": copy.deepcopy(model.state_dict())}, 0
-                else:
-                    bad += 1
+    bad = 0
+    for entry in train_epochs(model, train, args, device, len(classes)):
+        epoch = entry["epoch"]
+        if val:
+            score = evaluate(model, val, args, device, len(classes))["all"]["macro_f1"]
+            entry["val_macro_f1"] = score
+            if score > best["score"]:
+                best, bad = {"score": score, "epoch": epoch, "state": copy.deepcopy(model.state_dict())}, 0
             else:
-                best = {"score": float("nan"), "epoch": epoch, "state": copy.deepcopy(model.state_dict())}
-            history.append(entry)
-            print(f"epoch {epoch}: " + ", ".join(f"{k} {v:.3f}" if isinstance(v, float) else f"{k} {v}"
-                                                 for k, v in entry.items() if k != "epoch"))
-            if val and bad >= args.patience:
-                print(f"val の成績が {args.patience} 回よくならなかったので止める")
-                break
+                bad += 1
+        else:
+            best = {"score": float("nan"), "epoch": epoch, "state": copy.deepcopy(model.state_dict())}
+        history.append(entry)
+        print(f"epoch {epoch}: " + ", ".join(f"{k} {v:.3f}" if isinstance(v, float) else f"{k} {v}"
+                                             for k, v in entry.items() if k != "epoch"))
+        if val and bad >= args.patience:
+            print(f"val の成績が {args.patience} 回よくならなかったので止める")
+            break
     model.load_state_dict(best["state"])
     print(f"いちばんよかった epoch {best['epoch']}（val macro-F1 {best['score']:.3f}）")
 
@@ -340,6 +357,77 @@ def cmd_fit(args) -> None:
                   "経過": "\n".join(json.dumps(h, ensure_ascii=False) for h in history)},
                  {"meta": meta, "reports": reports, "history": history})
     print(f"→ {out}")
+
+
+# ---------- cv ----------
+
+def unfreeze_name(n: int) -> str:
+    return "head-only" if n == 0 else ("full" if n >= 99 else f"last-{n}")
+
+
+def cmd_cv(args) -> None:
+    """学習し直す範囲（--unfreeze）ごとに、compare と同じ 5 分割の交差検証で成績を測る。
+
+    どの設定も、エポック 0 は「分類の部分だけ」（compare と同じ作り方）。そこから学習し直して、
+    エポックごとに、学習に使っていない 1/5 で測る。
+    表の名前: head-only（分類の部分だけ）、last-N（後ろ N まとまり）、full（全体）
+    """
+    device = pick_device(args.device)
+    export, rows, classes, _ = load_data(args)
+    pool = [r for r in rows if r["split"] in ("train", "val")]
+    labels = [r["y"] for r in pool]
+    sources = [r["source"] for r in pool]
+    folds = np.array([fold_of(r["group"]) for r in pool])
+    strength = balance.augment_strength(labels, 1.0, args.aug_boost)
+    out = new_run(f"cv-{args.backbone}")
+    print("train + val の偏り:\n" + balance.describe(labels, sources, classes))
+    seed_all(args.seed)
+    backbone, info = create_backbone(args.backbone, pretrained=not args.no_pretrained)
+    feats = pool_features(ImpressionNet(backbone, info, len(classes)).to(device), args.backbone, export, pool,
+                          strength, args, device)
+    del backbone
+    results, lines = {}, []
+    t_start = time.time()
+    for unfreeze in args.unfreeze:
+        name = unfreeze_name(unfreeze)
+        # pred[e]: エポック e での、学習に使っていない側の予測（5 つの分け方を合わせて全部の画像の分）
+        pred = np.zeros((args.epochs + 1, len(pool)), dtype=np.int64)
+        for k in range(FOLDS):
+            tr, te = np.nonzero(folds != k)[0], np.nonzero(folds == k)[0]
+            seed_all(args.seed + k)
+            backbone, info = create_backbone(args.backbone, pretrained=not args.no_pretrained)
+            model = ImpressionNet(backbone, info, len(classes), args.dropout).to(device)
+            freeze_backbone(model, unfreeze)
+            train_head(model.head, feats[:, tr], [labels[i] for i in tr], [sources[i] for i in tr], args, device,
+                       len(classes))
+            held = [pool[i] for i in te]
+            model.eval()
+            pred[0, te] = run_model(model, held, args, device).argmax(1).numpy()
+            for entry in train_epochs(model, [pool[i] for i in tr], args, device, len(classes)):
+                model.eval()
+                pred[entry["epoch"], te] = run_model(model, held, args, device).argmax(1).numpy()
+                print(f"  [{name}] 分け方 {k + 1}/{FOLDS} epoch {entry['epoch']}/{args.epochs}: "
+                      f"loss {entry['loss']:.3f}（{entry['seconds']:.0f} 秒、ここまで {(time.time() - t_start) / 60:.0f} 分）")
+            del model, backbone
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
+        per_epoch = [metrics.report(labels, pred[e], sources, len(classes)) for e in range(args.epochs + 1)]
+        results[name] = per_epoch
+        lines += [(name, e, r) for e, r in enumerate(per_epoch)]
+        best = max(range(len(per_epoch)),
+                   key=lambda e: per_epoch[e].get("google_fonts", per_epoch[e]["all"])["macro_f1"])
+        print(f"\n[{name}] フォントでいちばんよかった epoch {best}\n" + metrics.format_report(per_epoch[best], classes))
+    src = sorted(set(sources))
+    table = [f"{'setting':12s}{'epoch':>6s}{'all':>8s}" + "".join(f"{s[:12]:>14s}" for s in src)]
+    for name, e, r in lines:
+        table.append(f"{name:12s}{e:6d}{r['all']['macro_f1']:8.3f}"
+                     + "".join(f"{r[s]['macro_f1'] if s in r else float('nan'):14.3f}" for s in src))
+    summary = "\n".join(table)
+    print("\nmacro-F1（交差検証。epoch 0 は分類の部分だけ）\n" + summary)
+    write_report(out, f"学習し直す範囲の比較（{args.backbone}、5 分割の交差検証）",
+                 {"macro-F1": summary, "偏り": balance.describe(labels, sources, classes)},
+                 {"export": str(export), "args": args_dict(args), "classes": classes, "results": results})
+    print(f"→ {out}（全部で {(time.time() - t_start) / 60:.0f} 分）")
 
 
 # ---------- ONNX ----------
@@ -488,6 +576,18 @@ def main() -> None:
     p.add_argument("--dropout", type=float, default=0.2)
     p.add_argument("--use-val-for-train", action="store_true", help="最後の本番用だけ: val も学習に使う")
     p.set_defaults(func=cmd_fit)
+
+    p = sub.add_parser("cv", help="学習し直す範囲ごとの交差検証（分類の部分だけ／後ろだけ／全体）")
+    common(p)
+    p.add_argument("--backbone", default="resnet18", choices=list(BACKBONES))
+    p.add_argument("--unfreeze", type=int, nargs="+", default=[1, 99],
+                   help="学習し直すまとまりの数（いくつでも並べられる）。99 で全体")
+    p.add_argument("--epochs", type=int, default=10)
+    p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--lr-backbone", type=float, default=3e-5)
+    p.add_argument("--wd", type=float, default=0.05)
+    p.add_argument("--dropout", type=float, default=0.2)
+    p.set_defaults(func=cmd_cv)
 
     p = sub.add_parser("export", help="model.pt から ONNX を書き出し直す")
     common(p, training=False)

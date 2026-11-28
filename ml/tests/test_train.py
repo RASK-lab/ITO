@@ -120,3 +120,19 @@ def test_fit_exports_onnx_and_predicts(tmp_path, monkeypatch):
 
 
 sys.path.insert(0, str(ML / "tools"))
+
+
+def test_cv_compares_unfreezing(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    pytest.importorskip("timm")
+    import train
+
+    export = _fake_export(tmp_path / "export")
+    monkeypatch.setattr(train, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(sys, "argv", ["train.py", "cv", "--export", str(export), "--backbone", "resnet18",
+                                      "--no-pretrained", "--epochs", "1", "--unfreeze", "1", "--batch", "8",
+                                      "--workers", "0", "--views", "1", "--head-epochs", "2", "--device", "cpu"])
+    train.main()
+    run = next((tmp_path / "runs").glob("*-cv-resnet18"))
+    results = json.loads((run / "results.json").read_text(encoding="utf-8"))["results"]
+    assert list(results) == ["last-1"] and len(results["last-1"]) == 2  # epoch 0（分類の部分だけ）と epoch 1

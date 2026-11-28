@@ -109,6 +109,20 @@ python ml/tools/train.py fit --backbone <compare でよかったもの> --unfree
 - fit の結果: `ml/runs/<日時>-fit-<モデル>/` に `report.md`（成績）、`model.onnx`・`model.int8.onnx`（本番用）。
 - ラベルが少ないうちは成績がぶれる（特に、数の少ないクラス）。通して動くことの確認と思って見る。
 
+### 学習し直す範囲を比べる（cv。30 分〜1 時間）
+
+compare は「分類の部分だけ」を学習する。ネットワークの後ろだけ・全体を学習し直すと良くなるかを、
+同じ 5 分割の交差検証で比べる。
+
+```bash
+python ml/tools/train.py cv --backbone resnet18 --unfreeze 1 99 --epochs 10 --workers 8
+```
+
+- `--unfreeze 1`: 後ろ 1 まとまり（ResNet18 なら layer4）、`99`: 全体。表では `last-1`、`full`。
+- どの設定も epoch 0 は「分類の部分だけ」（compare と同じ）。そこから学習し直したときの、エポックごとの成績が出る。
+- `google_fonts` の列が epoch 0 より上がらなければ、学習し直しは要らない（分類の部分だけで本番用を作る）。
+- 上がったら、その設定とエポック数で `fit --unfreeze <数> --epochs <エポック数> --use-val-for-train` を実行する。
+
 ## 7. 結果を手元に持ってくる
 
 手元の PC（Windows の PowerShell など）で:
