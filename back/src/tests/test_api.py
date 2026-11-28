@@ -41,6 +41,14 @@ def test_health_still_works():
     assert api.get("/api/health").json()["status"] == "ok"
 
 
+def test_health_loads_impression_model(monkeypatch):
+    # Worker が起こしに来たときに、モデルも読み込んでおく（最初の判定を待たせない）
+    from src.judge.impression import model as impression_model
+    impression_model.reset()
+    assert api.get("/api/health").status_code == 200
+    assert impression_model._model is not None
+
+
 def test_judge_endpoints_need_dev():
     # AI の費用がかかるので、ふだん（本番）は使えない
     assert api.post("/api/judge/full", json=_payload()).status_code == 404

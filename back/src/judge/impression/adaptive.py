@@ -13,8 +13,9 @@
   リリース前の境目は手書きと見た目の違うデータで決めたもので、手書きでは低すぎることがあるため）。
 - いま置いてあるモデルの判定だけを数える（モデルを差し替えたら、一覧は最初から）。
 
-一覧はオブジェクト置き場（本番は R2）の impression/thresholds-<モデルの印>.json に置き、判定のたびに
-書き直す。コンテナが眠って起きたら、最初の判定で読み直す（コンテナは 1 つだけなので、書き込みはぶつからない）。
+一覧はオブジェクト置き場（本番は R2）の impression/thresholds-<モデルの印>.json に置き、書き直すのは
+STRONG_SAVE_INTERVAL_S 秒（初期 10 秒）に 1 回まで（R2 は同じキーへの書き込みを 1 秒に 1 回ほどに制限して
+いるため）。眠る直前の数件が残らないことがあるが、最近 2,000 件の統計なので影響は小さい。コンテナが眠って起きたら、最初の判定で読み直す（コンテナは 1 つだけなので、書き込みはぶつからない）。
 置き場に読み書きできなくても、判定は止めない（そのときは手元の一覧だけで続ける）。
 """
 
@@ -24,6 +25,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from datetime import datetime, timezone
 
 import numpy as np
@@ -45,6 +47,7 @@ class AdaptiveThresholds:
         self.lock = threading.Lock()
         self.model_name: str | None = None
         self.tops: dict[str, list[float]] = {}
+        self.saved_at = float("-inf")  # 最後に置き場へ書いた時刻（time.monotonic）
 
     def _load(self, model_name: str) -> None:
         """そのモデルの一覧を置き場から読む（モデルが変わったら読み直す）"""
@@ -60,14 +63,24 @@ class AdaptiveThresholds:
         except Exception:  # noqa: BLE001 - 読めなくても判定は続ける（空の一覧から始める）
             log.exception("境目の一覧を読めませんでした。空の一覧から始めます")
 
-    def _save(self) -> None:
+    def _body_if_due(self) -> tuple[str, bytes] | None:
+        """書き直す時期なら、置き場のキーと中身を返す。呼ぶときは lock を取っておく"""
+        now = time.monotonic()
+        if now - self.saved_at < settings.strong_save_interval_s:
+            return None
+        self.saved_at = now
+        body = json.dumps({
+            "model": self.model_name,
+            "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "tops": self.tops,
+        }).encode("utf-8")
+        return _key(self.model_name), body
+
+    @staticmethod
+    def _write(key: str, body: bytes) -> None:
+        """置き場に書く。lock の外で呼ぶ（書き込みの間、ほかの判定を待たせない）"""
         try:
-            body = json.dumps({
-                "model": self.model_name,
-                "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "tops": self.tops,
-            }).encode("utf-8")
-            storage.put_object(_key(self.model_name), body)
+            storage.put_object(key, body)
         except Exception:  # noqa: BLE001 - 書けなくても判定は続ける
             log.exception("境目の一覧を書けませんでした")
 
@@ -99,7 +112,9 @@ class AdaptiveThresholds:
             values = self.tops.setdefault(label, [])
             values.append(round(float(top), 4))
             del values[:-settings.strong_window]
-            self._save()
+            due = self._body_if_due()
+        if due is not None:
+            self._write(*due)
         return top >= threshold, threshold, info
 
 

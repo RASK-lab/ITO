@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from src.drawings import router as drawings_router
 # 分析（「と」の判定とくつしたの選定、AI のメッセージ）。画面からは /api/drawings 経由で使う。
 # /api/judge/*・/api/dev/* は分析を単体で確かめるための口（DEV=1 のときだけ。back/src/judge/README.md）。
+from src.judge.impression import model as impression_model
 from src.judge.router import router as judge_router
 from src.share import router as share_router
 
@@ -35,6 +36,9 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 @app.get("/api/health")
 def health():
+    # 起こしに来たついで（Worker がトップを開いたときに送る）に、印象のモデルも読み込んでおく。
+    # 最初の判定でモデルの読み込み（約 1 秒）を待たせないため。読めなくても失敗にはしない。
+    impression_model.get_model()
     return {
         "status": "ok",
         "service": "backend",
