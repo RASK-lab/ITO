@@ -137,6 +137,19 @@ scp -r ユーザー名@サーバーのアドレス:ito/ml/runs/<日時>-fit-<モ
 python ml/tools/train.py predict ml/runs/<日時>-fit-<モデル>/model.onnx 画像.png
 ```
 
+## 8. 本番（バックエンド）に入れる
+
+1. 「とても強い印象」の境目を書く。`fit` は自動で書く。それより前に作ったモデルは、次で書き足す。
+   ```bash
+   python ml/tools/train.py calibrate ml/runs/<日時>-fit-<モデル>/model.onnx
+   ```
+   「とても強い印象の境目（上位 3%）: {...}」と出て、`model.json` に `strong_thresholds` が入る。
+2. `model.onnx` と `model.json` を、開発用の PC のリポジトリの `back/src/resources/models/` に、
+   **`impression.onnx` と `impression.json`** という名前で置く（USB やクラウドのドライブで運ぶ）。
+3. バックエンドのテスト（`back/` で `python -m pytest src/tests`）のあと、コミットしてデプロイ。
+
+くわしくは [back/src/judge/README.md](../back/src/judge/README.md) の「印象のモデルを差し替える」。
+
 ## うまくいかないとき
 
 | 出たもの | 直し方 |
