@@ -119,7 +119,7 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 |---|---|
 | 印象ごとの判定が少ないうちは、`impression.json` の値（リリース前に val ＋ test で決めた値）を使う | 50 件（`STRONG_MIN_COUNT`） |
 | 最近の判定だけで計算する | 2,000 件（`STRONG_WINDOW`） |
-| `impression.json` の値から、この幅より外には動かさない | ± 0.15（`STRONG_MAX_SHIFT`） |
+| `impression.json` の値から、この幅より下げない（上げるのは自由。レアが減るだけなので） | 0.15（`STRONG_MAX_SHIFT`） |
 | 上位何割をレアにするか | 0.97 ＝ 3%（`STRONG_QUANTILE`） |
 | いま置いてあるモデルの判定だけを数える（差し替えたら一覧は最初から） | — |
 | 自動の更新を止める（`impression.json` の値のまま） | `STRONG_AUTO=0` |

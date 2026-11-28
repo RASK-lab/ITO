@@ -93,3 +93,12 @@ def test_auto_can_be_turned_off(small, monkeypatch):
     monkeypatch.setattr(impression_model, "get_model", lambda: _FakeModel())
     results = [impression_model.predict(object()) for _ in range(8)]
     assert not any(r.strong for r in results) and all(r.threshold == 0.8 for r in results)
+
+
+def test_threshold_can_rise_above_prior(small):
+    # 手書きでは確率が高めに出て、リリース前の境目では低すぎることがある → 上げるのは制限しない
+    a = adaptive.ADAPTIVE
+    for _ in range(10):
+        a.judge("m1", "teinei", 0.97, prior=0.70)
+    strong, threshold, info = a.judge("m1", "teinei", 0.90, prior=0.70)
+    assert threshold == 0.97 and not strong

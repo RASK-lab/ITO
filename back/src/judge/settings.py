@@ -15,7 +15,7 @@
 | STRONG_QUANTILE | 0.97 | 自動の境目: 最近の判定のうち、確率が上位 (1 - この値) に入る値（0.97 なら 3% がレア） |
 | STRONG_MIN_COUNT | 50 | 自動の境目: 印象ごとの判定がこの件数に満たないうちは、.json の値（リリース前に決めたもの） |
 | STRONG_WINDOW | 2000 | 自動の境目: 印象ごとに、最近のこの件数だけで計算する |
-| STRONG_MAX_SHIFT | 0.15 | 自動の境目: .json の値から、この幅より外には動かさない |
+| STRONG_MAX_SHIFT | 0.15 | 自動の境目: .json の値から、この幅より下げない（上げるほうは制限しない） |
 | SOCK_IMAGE_BASE_URL | なし | 本番で公開しているサイトの URL。AI にくつしたの画像を見せるのに使う（catalog.image_source） |
 | SOCK_IMAGE_DIR | なし | くつしたの画像を置いたフォルダ（手元で、リポジトリの外の画像を使うとき） |
 | DEV | 0 | 1 にすると、開発用の API（/api/judge/*、/api/dev/*）と、判定データの記録（back/src/eval_data/）が有効になる |

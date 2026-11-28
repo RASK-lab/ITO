@@ -8,8 +8,9 @@
 - 一覧が STRONG_MIN_COUNT 件（初期 50）に満たない印象は、リリース前に決めた境目（モデルの .json の
   strong_thresholds。val ＋ test で決めたもの）を使う。最初の数件で境目が揺れないため。
 - 一覧は最近の STRONG_WINDOW 件（初期 2,000）だけ。古い記録に引きずられないため。
-- 境目は、リリース前の境目 ± STRONG_MAX_SHIFT（初期 0.15）の範囲に収める。同じ人の連打などで
-  おかしな値にならないため。
+- 境目は、リリース前の境目 − STRONG_MAX_SHIFT（初期 0.15）より下げない。同じ人の連打などで、
+  レアが出すぎる値にならないため。上げるほうは制限しない（レアが減るだけで、出すぎることはない。
+  リリース前の境目は手書きと見た目の違うデータで決めたもので、手書きでは低すぎることがあるため）。
 - いま置いてあるモデルの判定だけを数える（モデルを差し替えたら、一覧は最初から）。
 
 一覧はオブジェクト置き場（本番は R2）の impression/thresholds-<モデルの印>.json に置き、判定のたびに
@@ -77,8 +78,8 @@ class AdaptiveThresholds:
         if len(values) < settings.strong_min_count:
             return prior, info
         q = float(np.quantile(values, settings.strong_quantile))
-        low, high = max(0.0, prior - settings.strong_max_shift), min(1.0, prior + settings.strong_max_shift)
-        return round(min(max(q, low), high), 4), info | {"threshold_source": "adaptive", "threshold_raw": round(q, 4)}
+        low = max(0.0, prior - settings.strong_max_shift)
+        return round(max(q, low), 4), info | {"threshold_source": "adaptive", "threshold_raw": round(q, 4)}
 
     def judge(self, model_name: str, label: str, top: float, prior: float) -> tuple[bool, float, dict]:
         """この判定がとても強い印象か（境目は、この判定を足す前の一覧で決める）。そのあと一覧に足して保存する。"""
