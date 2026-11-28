@@ -8,6 +8,8 @@ interface Env {
   ASSETS: Fetcher;
   DRAWINGS: R2Bucket; // (B) wrangler.jsonc の r2_buckets
   DB: D1Database; // (B) wrangler.jsonc の d1_databases
+  ANTHROPIC_API_KEY?: string; // (F) wrangler secret。無ければ AI なし（テンプレートの文）
+  SOCK_IMAGE_BASE_URL?: string; // (F) wrangler.jsonc の vars
 }
 
 // バックエンドが保存を頼む先。実在しない名前で、Worker の中で受け取る（公開されない）
@@ -82,10 +84,16 @@ export class Backend extends Container<Env> {
   defaultPort = 8000;
   sleepAfter = "5m";
 
-  // (D) コンテナに渡す環境変数。これがあるとバックエンドは Worker 経由で保存する
-  envVars = {
-    ITO_STORE_URL: `http://${STORE_HOST}`,
-  };
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // (D) コンテナに渡す環境変数。ITO_STORE_URL があるとバックエンドは Worker 経由で保存する
+    // (F) secret と vars は env にしか入らないので、ここで渡す（無いものは渡さない）
+    this.envVars = {
+      ITO_STORE_URL: `http://${STORE_HOST}`,
+      ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
+      ...(env.SOCK_IMAGE_BASE_URL ? { SOCK_IMAGE_BASE_URL: env.SOCK_IMAGE_BASE_URL } : {}),
+    };
+  }
 }
 
 // (E) クラスの中に static で書くと登録されないので、必ず外で代入する
