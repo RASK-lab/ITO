@@ -1,6 +1,7 @@
 """分析の API（/api/judge/*、/api/socks、/api/refs/to、/api/dev/*）のテスト。"""
 
 import dataclasses
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -188,3 +189,22 @@ def test_algorithm_rare_does_not_need_impression(dev, monkeypatch):
     body = api.post("/api/judge/full", json=payload).json()
     assert body["degraded"] is False and len(calls) == 1
     assert "この「と」の性格" not in calls[0]
+
+
+def test_analysis_needs_passcode(monkeypatch):
+    import hashlib
+    from src import storage
+
+    monkeypatch.setenv("ANALYSIS_PASSCODE", "ok-pass")
+    storage.put_object("judgments/" + "c" * 32 + ".json", b'{"sock_id": "RARE-01"}')
+    assert api.get("/api/analysis/status").status_code == 401
+    assert api.get("/api/analysis/status", headers={"X-Analysis-Passcode": "x"}).status_code == 401
+    h = {"X-Analysis-Passcode": "ok-pass"}
+    assert api.get("/api/analysis/status", headers=h).json()["llm"]["daily_limit"] > 0
+    assert api.get("/api/analysis/judgments/" + "c" * 32, headers=h).json() == {"sock_id": "RARE-01"}
+    assert api.get("/api/analysis/judgments/../x", headers=h).status_code == 404
+    # 合言葉がリポジトリの設定どおりでも使える
+    monkeypatch.delenv("ANALYSIS_PASSCODE")
+    from src.judge import router as r
+    expected = json.loads(r._ANALYSIS_CONFIG.read_text(encoding="utf-8"))["passcode_sha256"]
+    assert len(expected) == 64 and expected != hashlib.sha256(b"").hexdigest()
