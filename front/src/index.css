@@ -672,16 +672,24 @@ dialog.share::backdrop {
   flex: 0 0 auto;
   position: relative;
   z-index: 2;
-  height: min(78dvh, 650px);
+  box-sizing: border-box;
+  /* 高さ基準。狭い画面では幅 90vw に収まる高さ（135vw）で止め、2:3 の比率を保つ。 */
+  height: min(78dvh, 650px, 135vw);
   aspect-ratio: 2 / 3;
-  padding: 2rem 2rem 1.75rem;
+  /* 上の余白を多めに取り、中身全体を少し下げる（ボタンの下の空きを詰める） */
+  padding: 4.2rem 2.4rem 2.2rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 0.4rem;
 
-  background: #c8a870 url('/letter-bg.png') center top / cover no-repeat;
-  box-shadow: 4px 12px 36px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
+  /* 紙の外側は画像の透明部分をそのまま生かす（下地の色は敷かない）。
+     中身で箱が伸びても、紙の四辺が切れないように箱いっぱいに伸ばす。 */
+  background: url('/letter-bg-soft.png') center / 100% 100% no-repeat;
+  /* 影は四角ではなく、紙のちぎれた輪郭に沿って落とす。
+     机に置いた紙に見えるよう、縁のすぐ下の濃く短い影を主に、広い影は薄く。 */
+  filter: drop-shadow(1px 2px 2px rgba(30, 12, 2, 0.5))
+    drop-shadow(2px 6px 10px rgba(30, 12, 2, 0.22));
 }
 
 
@@ -718,13 +726,13 @@ dialog.share::backdrop {
 .start-form {
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 0.6rem;
+  gap: 0.55rem;
+  margin-top: 1rem;
 }
 
 .start-form__label {
   font-family: 'Komorebi Gothic', serif;
-  font-size: 0.9rem;
+  font-size: 1.05rem;
   color: #3a2010;
 }
 
@@ -734,9 +742,9 @@ dialog.share::backdrop {
   background: transparent;
   border: none;
   border-bottom: 1.5px solid rgba(140, 90, 20, 0.45);
-  padding: 0.3rem 0.5rem;
+  padding: 0.45rem 0.5rem 0.5rem;
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 1.3rem;
   color: #1a0e04;
   outline: none;
 }
@@ -746,26 +754,44 @@ dialog.share::backdrop {
 }
 
 .start-form__btn {
+  /* 机の上の封蝋と同じ赤。紙に押した印のように、平らに置く。 */
   box-sizing: border-box;
   width: 100%;
-  height: 2.4rem;
+  height: 2.5rem;
   font: inherit;
   font-family: 'Komorebi Gothic', serif;
-  font-size: 1.1rem;
-  letter-spacing: 0.08em;
-  background: linear-gradient(145deg, #b8922a, #7a5410);
+  font-size: 1.05rem;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  background: #7d2630;
   border: none;
-  border-radius: 50px;
-  color: #fff8e8;
+  border-radius: 3px;
+  color: #f3e6cc;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(100, 60, 10, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  transition: transform 0.1s, box-shadow 0.1s;
-  margin-top: 0.2rem;
+  /* 内側の細い線（封筒の縁取り）と、紙ににじむ薄い影 */
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 230, 204, 0.28),
+    inset 0 0 0 3px #7d2630,
+    inset 0 0 0 4px rgba(243, 230, 204, 0.14),
+    0 1px 3px rgba(60, 20, 10, 0.35);
+  transition: background-color 0.15s, box-shadow 0.15s;
+  margin-top: 0.8rem;
 }
 
 .start-form__btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 5px 14px rgba(100, 60, 10, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  background: #8f2d38;
+}
+
+.start-form__btn:active {
+  background: #6b1f28;
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 230, 204, 0.28),
+    inset 0 1px 4px rgba(30, 5, 5, 0.5);
+}
+
+.start-form__btn:focus-visible {
+  outline: 2px solid rgba(125, 38, 48, 0.55);
+  outline-offset: 3px;
 }
 
 /* ── 右：封蝋スタンプ + インク壺 + 羽ペン ── */
@@ -936,11 +962,4 @@ dialog.share::backdrop {
 .collection-link:hover {
   color: #e8c870;
   border-color: #c9a84c;
-}
-
-/* スマホ */
-@media (max-width: 660px) {
-  .start-letter {
-    width: min(90vw, 310px);
-  }
 }
