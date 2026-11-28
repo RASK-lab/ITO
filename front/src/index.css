@@ -1395,14 +1395,17 @@ body.paper-away .start-center {
 /*
  * 画面全体へ広がる光。画面の中央（小包のあった所）に中心を置いた、大きな円のぼかし。
  * 小さい所から広がって、画面のすみまで届く。光の色は、まわり（夜の机の月明かり）に合わせた、青みがかった淡い色。
+ * 要素は、届く大きさ（260vmax 四方）の 1/4（65vmax 四方）で作り、transform で 4 倍まで広げる。
+ * ぼかした色だけの光なので、引き伸ばしても見た目は変わらない。260vmax 四方の要素のままだと、スマホ・iPad では
+ * この 1 枚だけで GPU のメモリを 170〜200MB ほど使い、靴下が出る瞬間に描けなくなる（真っ白な枠になる）。
  */
 .result-veil {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 260vmax;
-  height: 260vmax;
-  margin: -130vmax 0 0 -130vmax;
+  width: 65vmax;
+  height: 65vmax;
+  margin: -32.5vmax 0 0 -32.5vmax;
   border-radius: 50%;
   /* 色と濃さは、靴下のレア度ごとに ResultPage.tsx が渡す（--veil-a 中心 / --veil-b 中ほど / --veil-c 外側、--veil-k 濃さ）。
      渡されないときは、夜の机に差している月明かり（青みがかった淡い光）。真っ白にはしない */
@@ -1414,7 +1417,7 @@ body.paper-away .start-center {
     rgba(var(--veil-c, 164, 178, 226), calc(0.36 * var(--k))) 70%,
     rgba(var(--veil-c, 164, 178, 226), 0) 100%);
   opacity: 0;
-  transform: scale(0.04);
+  transform: scale(0.16);
   pointer-events: none;
 }
 
@@ -1423,14 +1426,14 @@ body.paper-away .start-center {
 }
 
 @keyframes result-veil-out {
-  0%, 20% { opacity: 0; transform: scale(0.04); animation-timing-function: cubic-bezier(0.35, 0, 0.3, 1); }
-  45% { opacity: 0.85; transform: scale(0.22); animation-timing-function: cubic-bezier(0.3, 0.2, 0.3, 1); }
-  100% { opacity: 1; transform: scale(1); }
+  0%, 20% { opacity: 0; transform: scale(0.16); animation-timing-function: cubic-bezier(0.35, 0, 0.3, 1); }
+  45% { opacity: 0.85; transform: scale(0.88); animation-timing-function: cubic-bezier(0.3, 0.2, 0.3, 1); }
+  100% { opacity: 1; transform: scale(4); }
 }
 
 /* 中身が現れる: 光は、広がったまま、ゆっくり引いていく */
 .result-scene--revealing .result-veil {
-  transform: scale(1);
+  transform: scale(4);
   animation: result-veil-in 1.5s cubic-bezier(0.4, 0, 0.5, 1) forwards;
 }
 
@@ -1486,7 +1489,12 @@ body.paper-away .start-center {
   scrollbar-width: none;
 }
 
-/* 靴下: 小包のあった所の光の中で、ぼやけて淡い所から像を結び、少し上の置き場所へゆっくり上がる */
+/*
+ * 靴下: 小包のあった所の光の中で、淡い所から現れて、少し上の置き場所へゆっくり上がる。
+ * 動かすのは opacity と transform だけ。影（drop-shadow）は動かさない。
+ * ぼかし（blur）や明るさ（brightness）を動かすと、スマホ・iPad では、光が広がっているのと重なって描けなくなり、
+ * 靴下が真っ白な枠になるため。
+ */
 .result-items__sock {
   flex: 0 0 auto;
   width: min(58vw, 31dvh, 300px);
@@ -1499,9 +1507,9 @@ body.paper-away .start-center {
 }
 
 @keyframes sock-rise {
-  0% { opacity: 0; transform: translateY(11dvh) scale(0.94); filter: blur(14px) brightness(1.15) drop-shadow(0 10px 18px rgba(0, 0, 0, 0)); }
-  45% { opacity: 0.9; filter: blur(5px) brightness(1.06) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.2)); }
-  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0) brightness(1) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55)); }
+  0% { opacity: 0; transform: translateY(11dvh) scale(0.94); }
+  45% { opacity: 0.9; }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /*
