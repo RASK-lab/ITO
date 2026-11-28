@@ -1,0 +1,228 @@
+/*
+ * 見上げた先の絵と、開く窓（front/src/components/WindowView.tsx）。
+ *
+ * 机の背景は「3:2 の絵で画面を覆う」（index.css の .start-bg / .start-amb）。その 3:2 の箱を
+ * 幅 --bg-w・高さ --bg-h とし、同じ幅の縦長の絵（1536×2304）を、下端をそろえて置く。
+ * 縦長の絵の下端の 1024 行が机の絵なので、机を見ている間、ここの部品は全部、画面の上の外か、机の絵の下にある。
+ * 見上げる動きは、これらを入れた箱（.desk-pan）を FlyAway.tsx が下へ動かして作る。
+ *
+ * 位置の割合は、絵の画素から出している（flyStage.ts の TALL）:
+ *   見上げた画面 = 縦長の絵の 328〜1352 行目。机の箱（1280 行目から）の 952 行上 → 952 / 1024 = 92.97%
+ *   開く窓       = 見上げた画面の x=309〜849（20.12%〜、幅 35.16%）。障子は画面の上へはみ出して、
+ *                  上枠のすぐ下まである（縦長の絵の 72〜1328 行目 → 上 −25%、高さ 122.66%）
+ */
+/*
+ * 絵の置き方の変数。既定は「3:2 の絵で画面を覆う」。3:2 より細い画面では、絵の中央を横に詰めるので、
+ * deskLayout.ts が .start-scene の style で上書きする（箱が画面の形に近づき、開く窓の位置の割合が変わる）。
+ *   --open-left / --open-width … 開く窓（絵の x=309〜849）  --sheet-right … 便箋の右の縁（x=220。SendAnimation.css が使う）
+ */
+.start-scene {
+  --bg-w: max(100vw, 150dvh);
+  --bg-h: max(100dvh, 66.6667vw);
+  --open-left: 20.1172%;
+  --open-width: 35.15625%;
+  --sheet-right: 14.323%;
+}
+
+.desk-pan {
+  position: absolute;
+  inset: 0;
+  /* 中の重なりの順（下の .sky-window の z-index）を、この箱の中だけの話にする。
+     演出の部品（.send-stage）は箱の外の弟なので、机の絵と乗算で混ぜる仕組みには影響しない。 */
+  z-index: 0;
+  pointer-events: none;
+}
+
+.sky-tall {
+  position: absolute;
+  left: calc(50% - var(--bg-w) / 2);
+  top: calc(50% - var(--bg-h) / 2 - var(--bg-h) * 1.25);
+  width: var(--bg-w);
+  height: calc(var(--bg-h) * 2.25);
+  user-select: none;
+}
+
+.sky-amb,
+.sky-window {
+  position: absolute;
+  left: calc(50% - var(--bg-w) / 2);
+  top: calc(50% - var(--bg-h) / 2 - var(--bg-h) * 0.9296875);
+  width: var(--bg-w);
+  height: var(--bg-h);
+}
+
+/* 読み込みが終わるまでは見せない（下の動かない絵が見える） */
+.sky-amb {
+  opacity: 0;
+}
+
+/*
+ * 細い画面では、見上げながら少し引くので（FlyAway.tsx が .is-pulled を付ける）、canvas より上の絵も映る。
+ * そのときは、canvas の上の端（47 行ぶん）をぼかして、下の動かない絵へつなぐ
+ * （動く絵と動かない絵の境目の線が出ないように）。
+ */
+.desk-pan.is-pulled .sky-amb {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 4.6%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 4.6%);
+}
+
+.sky-amb.is-ready {
+  opacity: 1;
+}
+
+/*
+ * 窓の層は、演出の間だけ見せる。障子の下の端（48 行ぶん）が机の絵の上端に重なっていて、
+ * 見せたままだと、机を見ている間、そこだけ机のそよ風が隠れて止まって見えるため。
+ */
+.sky-window {
+  visibility: hidden;
+  /* 机の絵と机の canvas（部品の並びでは後ろにある）より上に出す */
+  z-index: 1;
+}
+
+.desk-pan.is-flying .sky-window {
+  visibility: visible;
+}
+
+.sky-opening {
+  position: absolute;
+  left: var(--open-left);
+  width: var(--open-width);
+  top: -25%;
+  height: 122.65625%;
+  /* 遠近の強さは、絵の幅に合わせる（開く部分の幅は絵の約 35%）。視点は見上げた画面の中央の高さ */
+  perspective: calc(var(--bg-w) * 0.9);
+  perspective-origin: 50% 61.15%;
+}
+
+.sky-opening img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/*
+ * そよ風が動いている間、窓の向こうは下の canvas（桟を消した絵が動く）を見せる。plate は、
+ * canvas の無い所（画面より上にはみ出した分。上の 256 行）だけ残す。
+ * 机の絵に重なる下の端（72 行）は、演出の途中から、机の絵と机の canvas の上端を切って、
+ * 窓の canvas を見せる（FlyAway.tsx の "fly:desk-clip"）。
+ */
+.sky-window.is-amb .sky-plate {
+  clip-path: inset(0 0 79.6178% 0);
+}
+
+/*
+ * 細い画面（.is-pulled）では、canvas の上の端のぼかしが終わる所（24.1%）まで残し、そこから消していく
+ * （両方が半分ずつ透けると、下の縦長の絵の桟が見えてしまうので、ずらしてある）。
+ */
+.desk-pan.is-pulled .sky-window.is-amb .sky-plate {
+  clip-path: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 24.1%, transparent 27.7%);
+  mask-image: linear-gradient(to bottom, #000 24.1%, transparent 27.7%);
+}
+
+/*
+ * 夜の間、見上げた画面より上を覆う夜空の色。夜の絵があるのは見上げた画面（328〜1352 行目）だけで、
+ * その上は昼の絵のまま。細い画面では、そこも映るので、夜になるのに合わせて覆う（濃さは FlyAway.tsx）。
+ * 縦長の絵の上端から 400 行目まで。375 行目（canvas の上の端のぼかしが終わる所）まで塗り、その下 25 行で消す。
+ */
+.sky-night-cap {
+  display: none;
+  position: absolute;
+  left: calc(50% - var(--bg-w) / 2);
+  top: calc(50% - var(--bg-h) / 2 - var(--bg-h) * 1.25);
+  width: var(--bg-w);
+  height: calc(var(--bg-h) * 0.390625);
+  z-index: 2;
+  opacity: 0;
+  background: linear-gradient(to bottom, #060b1a 0, #0b1830 80%, #0b1830 93.75%, rgb(11 24 48 / 0) 100%);
+}
+
+.desk-pan.is-pulled .sky-night-cap {
+  display: block;
+}
+
+.sky-sash {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+/* 左の障子は左の柱を軸に、右の障子は右の柱を軸に、外へ回る */
+.sky-sash--l {
+  left: 0;
+  width: 47.4074%;
+  transform-origin: 0 50%;
+}
+
+.sky-sash--r {
+  left: 47.4074%;
+  width: 52.5926%;
+  transform-origin: 100% 50%;
+}
+
+/* 障子の下の框（かまち）。閉じている間は窓台に重なって見えないので、開くときにだけ現す */
+.sky-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.3%;
+  opacity: 0;
+  background: linear-gradient(180deg, #b98562, #8f6046 55%, #6f4735);
+}
+
+/* 開いた障子の桟に乗る光 */
+.sky-sheen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(105deg, rgb(255 255 255 / 0) 28%, rgb(255 250 232 / 0.26) 47%, rgb(255 255 255 / 0) 64%),
+    rgb(255 250 238 / 0.05);
+}
+
+/* 開いた瞬間に、ふわっと入る光 */
+.sky-glow {
+  position: absolute;
+  left: var(--open-left);
+  width: var(--open-width);
+  top: -25%;
+  height: 122.65625%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: radial-gradient(58% 72% at 36% 46%, rgb(255 246 214 / 0.6), rgb(255 246 214 / 0) 72%);
+}
+
+/*
+ * 夜の机の上に置いておく、止まった小包。視点が机へ戻るとき、机と一緒に画面へ入ってくる。
+ * 位置・大きさ・絵の重ね方・影は、結果の画面（ResultPage）の小包と同じにしてある（引き継ぎで跳ねないように）:
+ * 机を見ているときの画面の中央、幅 min(64vw, 40dvh, 300px)、縦横比 2:3、包み紙 → 紐 → 封蝋の順に重ねる。
+ * ふだんは出さない（絵の読み込みだけ済ませておく）。
+ */
+.desk-parcel {
+  --pw: min(64vw, 40dvh, 300px);
+  display: none;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--pw);
+  aspect-ratio: 2 / 3;
+  /* 机の絵・机の canvas・窓の層より上 */
+  z-index: 3;
+  filter: drop-shadow(0 calc(var(--pw) * 0.05) calc(var(--pw) * 0.07) rgba(0, 0, 0, 0.5));
+}
+
+.desk-parcel.is-on {
+  display: block;
+}
+
+.desk-parcel img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

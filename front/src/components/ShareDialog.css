@@ -1,0 +1,231 @@
+/*
+ * シェアの画面（ShareDialog.tsx）。机の上に、もう 1 枚の手紙を広げたように出す。
+ * 紙は手紙と同じ絵（letter-bg-soft.png）を、ちぎれた縁を保ったまま敷く（border-image）。
+ * インクの色の字と線、いちばん使うボタンだけ封蝋の赤。
+ * 狭い画面では画像の下にボタンが 2 列、広い画面では画像の右に縦に並ぶ。
+ */
+dialog.share {
+  --ink: #2a1808;
+  --ink-soft: rgba(58, 32, 16, 0.66);
+  --line: rgba(90, 55, 20, 0.42);
+  --seal: #7d2630;
+
+  box-sizing: border-box;
+  width: min(94vw, 460px);
+  max-width: none;
+  max-height: 96dvh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  color: var(--ink);
+  background: none;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+}
+
+dialog.share[open] {
+  animation: share-rise 0.55s cubic-bezier(0.22, 0.61, 0.26, 1);
+}
+
+dialog.share::backdrop {
+  background: rgba(20, 10, 4, 0.58);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+dialog.share[open]::backdrop {
+  animation: share-dim 0.45s ease;
+}
+
+@keyframes share-rise {
+  from { opacity: 0; transform: translateY(18px) rotate(0.6deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes share-dim {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 紙 */
+.share-body {
+  box-sizing: border-box;
+  max-height: 96dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 26px 22px 28px;
+  border-image-source: url('/letter-bg-soft.png');
+  border-image-slice: 110 90 120 fill;
+  border-image-width: 26px 22px 28px;
+  border-image-repeat: stretch;
+  padding: 0.6rem 0.7rem 0.4rem;
+  filter: drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.45)) drop-shadow(2px 10px 18px rgba(0, 0, 0, 0.4));
+}
+
+.share-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* シェアする画像。机に置いた写真のように、少し傾けて影を落とす。長押しで保存できるよう、画像のまま出す */
+.share-card {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: min(46dvh, 420px);
+  object-fit: contain;
+  border-radius: 2px;
+  background: rgba(90, 55, 20, 0.08);
+  box-shadow: 0 1px 2px rgba(40, 20, 8, 0.35), 0 6px 14px rgba(40, 20, 8, 0.25);
+  transform: rotate(-1.2deg);
+}
+
+.share-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  width: 100%;
+}
+
+/* share-wide: 1 行を使うボタン（名前の長い「Instagram ストーリーズ」と、「とじる」） */
+.share-buttons h2,
+.share-buttons .share-note,
+.share-buttons .share-wide {
+  grid-column: 1 / -1;
+}
+
+/* 見出し。下に細い罫線 */
+.share-buttons h2 {
+  margin: 0 0 0.2rem;
+  padding-bottom: 0.45rem;
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: normal;
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.share-buttons button,
+.share-buttons .share-link {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+  padding: 0 0.6rem;
+  font: inherit;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: var(--ink);
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s, transform 0.15s;
+}
+
+.share-buttons button:hover:not(:disabled),
+.share-buttons .share-link:hover {
+  background: rgba(90, 55, 20, 0.08);
+  transform: translateY(-1px);
+}
+
+.share-buttons button:focus-visible,
+.share-buttons .share-link:focus-visible {
+  outline: 2px solid rgba(125, 38, 48, 0.55);
+  outline-offset: 2px;
+}
+
+.share-buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* いちばん使うボタン（画像のコピー、スマホでは Instagram）。封蝋の赤 */
+.share-buttons .share-primary {
+  color: #f3e6cc;
+  background: var(--seal);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 230, 204, 0.28),
+    inset 0 0 0 3px var(--seal),
+    inset 0 0 0 4px rgba(243, 230, 204, 0.14),
+    0 1px 3px rgba(60, 20, 10, 0.35);
+}
+
+.share-buttons .share-primary:hover:not(:disabled) {
+  background: #8f2d38;
+}
+
+/* 行き先の名前（X、LINE、Instagram）は、ロゴの筆記体にせず、読みやすい字で */
+.share-buttons .share-brand {
+  font-family: 'Komorebi Gothic', system-ui, sans-serif;
+  letter-spacing: 0.1em;
+}
+
+/* 「とじる」は、枠のない控えめな文字 */
+.share-buttons .share-close {
+  color: var(--ink-soft);
+  border-color: transparent;
+}
+
+.share-buttons .share-close:hover:not(:disabled) {
+  color: var(--seal);
+  background: none;
+}
+
+/* 高さを固定する。文が出ても、ボタンが動かないようにするため */
+.share-note {
+  min-height: 2.6em;
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  letter-spacing: 0.03em;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.share-note a {
+  color: var(--seal);
+}
+
+/* 広い画面では、画像の右にボタンが縦に並ぶ */
+@media (min-width: 720px) {
+  dialog.share {
+    width: fit-content;
+  }
+
+  .share-body {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.6rem;
+    border-width: 30px 26px 32px;
+    border-image-width: 30px 26px 32px;
+    padding: 0.8rem 1rem 0.6rem;
+  }
+
+  .share-card {
+    max-width: none;
+    height: min(72dvh, 520px);
+  }
+
+  .share-buttons {
+    grid-template-columns: 1fr;
+    width: 14rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.share[open],
+  dialog.share[open]::backdrop {
+    animation: none;
+  }
+}

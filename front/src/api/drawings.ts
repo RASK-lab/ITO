@@ -1,6 +1,6 @@
 import type { Drawing } from "../components/WritingCanvas";
 
-/** 結果として届くくつした。image は、そのまま <img src> に使えるパス（例: /socks/worn-01.webp）。 */
+/** 結果として届くくつした。image は、そのまま <img src> に使えるパス（例: /socks/worn-02.webp）。 */
 export type Sock = {
   id: string;
   name: string;
@@ -40,8 +40,10 @@ export async function saveDrawing(
   const response = await fetch("/api/drawings", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    // 応答が返らないまま待機中の画面で止まらないよう、待つ時間に上限を置く
-    signal: AbortSignal.timeout(15_000),
+    // 応答が返らないまま止まらないよう、待つ時間に上限を置く。
+    // 応答はふつう 5 秒以内（分析。back/src/judge）で、演出（約 16 秒で夜になりきる）の裏で届く。
+    // 遅いときは、夜の窓を見上げたまま待つ（FlyAway.tsx）。それでも 30 秒を超えたら、失敗として書く画面へ戻す。
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({
       user_name: userName,
       target: TARGET,

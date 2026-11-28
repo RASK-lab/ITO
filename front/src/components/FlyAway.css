@@ -1,0 +1,196 @@
+/*
+ * 「見上げて飛ばす」演出（front/src/components/FlyAway.tsx）が出す、封筒と、机に残る影。
+ * 紙と同じ位置・大きさの箱（#send-root）の中に置く。位置・大きさ・動きは FlyAway.tsx が決める。
+ *
+ * 手に取る瞬間に、SendAnimation の封筒を隠して、同じ位置に、ここの封筒（.fly-env）を出す。
+ * ここの封筒は、硬い板ではなく、中身でやわらかくふくらんだ 1 つの形にしてある:
+ *   - 輪郭 … 角を丸め、辺の両端を少し内へ絞った形（辺の中ほどが、わずかに外へ張って見える）で切る（--fly-outline）
+ *   - 厚み … 上の面と同じ輪郭の、側面の色の板を、面の真下に何枚か重ねる（押し出し）。真上からは隠れていて、
+ *            封筒が寝るほど、輪郭に沿って角を回り込んでのぞく。下の板ほど少し小さいので、角へ向かって細くなる。
+ *            色は、上の面より一段暗く・灰色寄りの平らな 1 色。濃淡や線は付けない
+ *   - 反り … 横に並べた帯に分けてあり、帯の境目で少しずつ折って、全体をゆるい弧に反らせる
+ * 動かすのは transform と opacity だけ。輪郭の切り抜きは動かさない。
+ */
+.fly-extra {
+  /* 上の面と側面の輪郭。幅 640 × 高さ 425（封筒の 64u × 42.5u の 10 倍）の中に描いた形を、箱に合わせて伸ばす。
+     角の丸みは 2u、辺の両端の絞りは 0.5u */
+  --fly-outline: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 425' preserveAspectRatio='none'%3E%3Cpath d='M20 5Q320 -5 620 5Q637 6 635 22Q645 212 635 403Q637 419 620 420Q320 430 20 420Q3 419 5 403Q-5 212 5 22Q3 6 20 5Z'/%3E%3C/svg%3E");
+  /* 側面の板の輪郭。上の面より角を大きく丸め（6u）、辺の両端を強く絞ってある（1u）。
+     だから側面は、辺の中ほどでいちばん太く、角へ向かって細くなって、角で上の面の下へ隠れる */
+  --fly-outline-plate: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 425' preserveAspectRatio='none'%3E%3Cpath d='M60 8Q320 -8 580 8Q630 10 632 60Q648 212 632 365Q630 415 580 417Q320 433 60 417Q10 415 8 365Q-8 212 8 60Q10 10 60 8Z'/%3E%3C/svg%3E");
+  /* 側面の色。封筒の紙の色（上の面は 224,190,155 あたり）を、一段暗く・灰色寄りにした物 */
+  --fly-side: #ad9a80;
+}
+
+/* SendAnimation の封筒は、入れ替えたら隠す（外すまで。箱は残すので、紙を隠す指定は効いたまま） */
+.is-fly-swapped > .send-anim {
+  visibility: hidden;
+}
+
+.fly-shadow,
+.fly-env {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* 机に残る影。封筒の下。手に取ると封筒から離れ、机と一緒に流れて消える */
+.fly-shadow {
+  z-index: 10;
+  opacity: 0;
+  border-radius: 4%;
+  background: rgb(30, 12, 2);
+  filter: blur(calc(var(--u) * 1.6));
+}
+
+/*
+ * 封筒。外の箱（.fly-env）は場所と濃さだけを持ち、中の箱（.fly-body）が動く。
+ * 中の帯・板は、.fly-body と同じ立体の中に置く（面の真下の板が、寝たときにのぞくように）。
+ * .fly-body には opacity や filter を付けないこと（付けると、中が面に押しつぶされて、厚みが消える）。
+ */
+.fly-env {
+  z-index: 11;
+}
+
+.fly-body {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* 位置と大きさが決まる前（入れ替える前）は見せない */
+.fly-env:not([style]) {
+  visibility: hidden;
+}
+
+.fly-env img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 机に置いてある間の、机への影。SendAnimation.css の --send-shadow と同じ値（胴の絵の輪郭に沿う） */
+.fly-body > .fly-contact {
+  filter: drop-shadow(calc(var(--u) * 0.15) calc(var(--u) * 0.35) calc(var(--u) * 0.3) rgba(30, 12, 2, 0.5))
+    drop-shadow(calc(var(--u) * 0.3) calc(var(--u) * 1) calc(var(--u) * 1.5) rgba(30, 12, 2, 0.22));
+}
+
+/* ---------------------------------------------------------------- 帯 */
+/*
+ * 帯。中央の帯（.fly-body の直下）は、封筒の幅の 1/本数。隣の帯は、その中に入れ子で、左か右へ 1 本ぶんずらして置き、
+ * 境目（中央に近い側の辺）を軸に折る（角度は FlyAway.tsx）。
+ */
+.fly-strip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 100%;
+  transform-style: preserve-3d;
+}
+
+.fly-body > .fly-strip {
+  left: calc(100% * (var(--strips) - 1) / 2 / var(--strips));
+  width: calc(100% / var(--strips));
+}
+
+.fly-strip[data-side="right"] {
+  left: 100%;
+  transform-origin: 0 50%;
+}
+
+.fly-strip[data-side="left"] {
+  left: -100%;
+  transform-origin: 100% 50%;
+}
+
+/* 帯の幅の窓。境目にすき間が出ないよう、左右へ 1px ずつ広げてある */
+.fly-clip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  right: -1px;
+  overflow: hidden;
+}
+
+/* 窓の中に置く、封筒 1 通ぶんの大きさの箱。自分の帯の範囲が、窓に来るようにずらす（--i は左から何本目か） */
+.fly-slice {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: calc((100% - 2px) * var(--strips));
+  left: calc((100% - 2px) * var(--i) * -1 + 1px);
+}
+
+/* 上の面。輪郭の形に切る */
+.fly-face {
+  -webkit-mask: var(--fly-outline) center / 100% 100% no-repeat;
+  mask: var(--fly-outline) center / 100% 100% no-repeat;
+}
+
+/* 側面の板。面の真下へ、厚み × --depth だけ下げる。下の板ほど少し小さい（--shrink） */
+.fly-clip--plate {
+  transform: translateZ(calc(var(--fly-thick, 0px) * var(--depth) * -1));
+}
+
+.fly-plate {
+  position: absolute;
+  inset: 0;
+  background: var(--fly-side);
+  transform: scale(var(--shrink));
+  -webkit-mask: var(--fly-outline-plate) center / 100% 100% no-repeat;
+  mask: var(--fly-outline-plate) center / 100% 100% no-repeat;
+}
+
+/* ---------------------------------------------------------------- 封蝋 */
+/* 位置と大きさは SendAnimation.css の .send-env--sealbox と同じ（蓋の先。胴の上端から 26u、大きさ 13.5u） */
+.fly-env img.fly-seal {
+  inset: auto;
+  left: calc(50% - 21.094% / 2);
+  top: calc(61.176% - 31.765% / 2);
+  width: 21.094%;
+  height: 31.765%;
+  object-fit: contain;
+}
+
+/* 封蝋が面へ落とす、小さく濃いめの影。光（左上の窓）と反対の、右下へ少しずらす */
+.fly-seal-shadow {
+  position: absolute;
+  left: calc(50% - 21.094% / 2 + 1.6%);
+  top: calc(61.176% - 31.765% / 2 + 4.5%);
+  width: 21.094%;
+  height: 31.765%;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(closest-side, rgb(70 42 18 / 0.5) 0, rgb(70 42 18 / 0.38) 62%, rgb(70 42 18 / 0) 100%);
+}
+
+/* ---------------------------------------------------------------- 空の色 */
+/*
+ * 空の色を移す重ね。封筒の輪郭の形に切って、そのときの空の色で塗る。昼（生成り〜レモン色）・夕方（橙）・
+ * 夜（藍）の 3 枚を、この順に重ねてあり、FlyAway.tsx が空の変わり方に合わせて濃さを変える。
+ * 封筒が小さくなってから（反りが無くなってから）濃くなるので、帯には分けず、面のすぐ上に 1 枚で置く。
+ */
+.fly-tint {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateZ(1px);
+  -webkit-mask: var(--fly-outline) center / 100% 100% no-repeat;
+  mask: var(--fly-outline) center / 100% 100% no-repeat;
+}
+
+.fly-tint--day {
+  background: linear-gradient(160deg, #fff9e2, #ffefb8);
+}
+
+.fly-tint--dusk {
+  background: linear-gradient(160deg, #eaa277, #cf8273);
+}
+
+.fly-tint--night {
+  background: linear-gradient(160deg, #24345a, #162344);
+}

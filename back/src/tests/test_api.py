@@ -78,7 +78,7 @@ def test_invalid_point_is_rejected(dev):
 
 def test_socks_list():
     socks = api.get("/api/socks").json()
-    assert len(socks) == 60
+    assert len(socks) == 34
     assert {"id", "name", "image", "classification"} <= set(socks[0])
 
 
@@ -169,7 +169,7 @@ def test_strong_impression_rare_also_mentions_impression(dev, monkeypatch):
     _fake_impression(monkeypatch, "teinei", strong=True)
     monkeypatch.setattr(llm_client, "comment", comment)
     body = api.post("/api/judge/full", json=_payload(noise=0.08, seed=1)).json()
-    assert body["sock_id"] == "APEX-05" and body["degraded"] is False and len(calls) == 1
+    assert body["sock_id"] == "RARE-13" and body["degraded"] is False and len(calls) == 1
     assert "この「と」の性格" in calls[0]
 
 

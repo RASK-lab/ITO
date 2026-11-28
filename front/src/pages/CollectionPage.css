@@ -1,0 +1,479 @@
+/*
+ * 靴下図鑑。机の上の紙に出す 3 つめの中身（front/src/pages/LetterStage.tsx の letter-layer）。
+ * 手紙と同じ紙・同じインクの色・同じ字で、図鑑の頁として組む。枠や札は使わず、靴下を紙の上にじかに置く。
+ * 寸法は、紙の高さの 1%（--u。index.css の .start-letter）に比例させる。紙が小さくても同じ組みになる。
+ */
+.letter-layer.letter-layer--zukan {
+  padding: calc(var(--u) * 6.6) calc(var(--u) * 7.6) calc(var(--u) * 5);
+  justify-content: flex-start;
+  gap: 0;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  color: #2a1808;
+
+  --ink-soft: rgba(58, 32, 16, 0.62);
+  --seal: #7d2630; /* 机の上の封蝋の赤 */
+}
+
+/* ── 見出しの行: 左に戻るボタン、中央に題、右に数 ── */
+.zukan-head {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--u) * 5.4);
+}
+
+.zukan-title {
+  margin: 0;
+  font: inherit;
+  font-size: max(15px, calc(var(--u) * 3.3));
+  font-weight: normal;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  line-height: 1.4;
+}
+
+.zukan-back {
+  position: absolute;
+  left: calc(var(--u) * -0.6);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.35em 0.4em;
+  font: inherit;
+  font-size: max(11px, calc(var(--u) * 1.95));
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color 0.5s ease;
+}
+
+.zukan-back:hover,
+.zukan-back:focus-visible {
+  color: var(--seal);
+}
+
+.zukan-count {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  font-size: max(10px, calc(var(--u) * 1.8));
+  letter-spacing: 0.1em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.start-letter__divider.zukan-rule {
+  flex: 0 0 auto;
+  width: 100%;
+  margin: calc(var(--u) * 0.8) 0 calc(var(--u) * 1.2);
+}
+
+/* ── 一覧と、1 足ぶんの頁。同じ場所に重ねて、見せるほうだけを浮かべる ── */
+.zukan-body {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+}
+
+.zukan-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0s linear 0.28s;
+}
+
+.zukan-pane.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.45s ease 0.22s, visibility 0s linear 0.22s;
+}
+
+/* ── レアリティの見出し（索引）。選んだ物だけ、封蝋の赤の下線 ── */
+.zukan-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  /* 8 つが 1 行に収まる間隔（紙の内側の幅は、紙の高さの約 51%） */
+  gap: calc(var(--u) * 0.2) calc(var(--u) * 1.15);
+}
+
+.zukan-tab {
+  padding: 0.2em 0 0.1em;
+  font: inherit;
+  font-size: max(10px, calc(var(--u) * 1.85));
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  background: none;
+  border: none;
+  border-bottom: 1px solid transparent;
+  cursor: pointer;
+  transition: color 0.5s ease, border-color 0.5s ease;
+}
+
+.zukan-tab:hover {
+  color: #2a1808;
+}
+
+.zukan-tab.is-on {
+  color: var(--seal);
+  border-bottom-color: var(--seal);
+}
+
+/* スクロールする所と、その右の「いまどこか」の印を入れる箱 */
+.zukan-view {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+
+/*
+ * 紙の中でスクロールする所。上下の端は、紙の地へ溶けるように消す（切れた線を見せない）。
+ * ブラウザのスクロールの棒は出さない。代わりに、右に細い糸と、封蝋の色の小さな玉を置く（下の .zukan-rail）。
+ */
+.zukan-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--u) * 2.4) calc(var(--u) * 1) calc(var(--u) * 4.5);
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 calc(var(--u) * 2.6),
+    #000 calc(100% - var(--u) * 5),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 calc(var(--u) * 2.6),
+    #000 calc(100% - var(--u) * 5),
+    transparent 100%
+  );
+}
+
+.zukan-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * 「いまどこか」の印。紙の右の余白に、上から下へ 1 本の細い糸を張り、封蝋の赤の小さな玉が
+ * スクロールに合わせて糸の上を動く（位置は --p = 0〜1。CollectionPage.tsx が入れる）。
+ * 中身が紙に収まっているときは出さない。飾りなので、押したりつかんだりはできない。
+ */
+.zukan-rail {
+  --bead: max(7px, calc(var(--u) * 1.45));
+  position: absolute;
+  right: calc(var(--u) * -3.1);
+  top: calc(var(--u) * 3.2);
+  bottom: calc(var(--u) * 5.6);
+  width: var(--bead);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+.zukan-rail.is-on {
+  opacity: 1;
+}
+
+.zukan-rail::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 0.5px);
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(90, 55, 20, 0.36) 7%,
+    rgba(90, 55, 20, 0.36) 93%,
+    transparent
+  );
+}
+
+.zukan-bead {
+  position: absolute;
+  left: 0;
+  top: calc(var(--p, 0) * (100% - var(--bead)));
+  width: var(--bead);
+  height: var(--bead);
+  border-radius: 50%;
+  /* 机の上の封蝋と同じ赤。左上から光が当たる */
+  background: radial-gradient(circle at 36% 30%, #b9606c 0%, #7d2630 52%, #5a1721 100%);
+  box-shadow: 0 1px 2px rgba(40, 15, 8, 0.42);
+}
+
+.zukan-note {
+  margin: calc(var(--u) * 8) 0 0;
+  font-size: max(12px, calc(var(--u) * 2.2));
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.zukan-retry {
+  margin-left: 0.8em;
+  padding: 0;
+  font: inherit;
+  color: var(--seal);
+  background: none;
+  border: none;
+  border-bottom: 1px solid currentColor;
+  cursor: pointer;
+}
+
+/* ── 一覧: 2 列。靴下は紙の上にじかに置き、下に名前とレアリティ ── */
+.zukan-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--u) * 3) calc(var(--u) * 2.4);
+}
+
+.zukan-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.zukan-item__img {
+  width: 84%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  /* 紙の上に置いた物の影。机の光と同じ、左上から */
+  filter: drop-shadow(1px 3px 3px rgba(40, 20, 8, 0.26));
+  /* カーソルを合わせると、ゆっくり持ち上がる */
+  transition: transform 1.1s cubic-bezier(0.22, 0.61, 0.26, 1), filter 1.1s cubic-bezier(0.22, 0.61, 0.26, 1);
+}
+
+.zukan-item:hover .zukan-item__img,
+.zukan-item:focus-visible .zukan-item__img {
+  transform: translateY(-3px) rotate(-2deg);
+  filter: drop-shadow(2px 6px 5px rgba(40, 20, 8, 0.24));
+}
+
+.zukan-item__name {
+  margin-top: calc(var(--u) * 0.7);
+  font-size: max(11px, calc(var(--u) * 2.1));
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  text-wrap: balance; /* 長い名前は、1 字だけ次の行へ落とさず、2 行に分ける */
+}
+
+.zukan-item__rarity {
+  margin-top: 0.15em;
+  font-size: max(9px, calc(var(--u) * 1.7));
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: var(--tone);
+}
+
+/* レアリティごとのインクの色。上の段ほど、机の上の色（金茶、封蝋の赤）に寄せる */
+.letter-layer--zukan [data-level] { --tone: #7a6a52; }
+.letter-layer--zukan [data-level="2"] { --tone: #8a6238; }
+.letter-layer--zukan [data-level="3"] { --tone: #4a6a86; }
+.letter-layer--zukan [data-level="4"] { --tone: #6a4c86; }
+.letter-layer--zukan [data-level="5"] { --tone: #96741f; }
+.letter-layer--zukan [data-level="6"],
+.letter-layer--zukan [data-level="7"] { --tone: #7d2630; }
+
+/* ── 1 足ぶんの頁 ── */
+.zukan-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.zukan-detail__img {
+  width: 60%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(2px 5px 5px rgba(40, 20, 8, 0.28));
+}
+
+.zukan-detail__name {
+  margin: calc(var(--u) * 1.2) 0 0;
+  font: inherit;
+  font-size: max(16px, calc(var(--u) * 3.3));
+  font-weight: normal;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+}
+
+/* レアリティは、紙に押した印のように。少しだけ傾ける */
+.zukan-stamp {
+  margin: calc(var(--u) * 1.1) 0 0;
+  padding: 0.2em 1em 0.15em;
+  font-size: max(10px, calc(var(--u) * 1.85));
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  color: var(--tone);
+  border: 1px solid var(--tone);
+  border-radius: 2px;
+  transform: rotate(-2deg);
+}
+
+.zukan-detail[data-level="7"] .zukan-stamp {
+  box-shadow: inset 0 0 0 2px #e9dcc0, inset 0 0 0 3px var(--tone);
+}
+
+.zukan-detail__comment {
+  margin: calc(var(--u) * 2.2) 0 0;
+  font-size: max(12px, calc(var(--u) * 2.25));
+  line-height: 1.95;
+  letter-spacing: 0.05em;
+  text-align: left;
+}
+
+.zukan-facts {
+  width: 100%;
+  box-sizing: border-box;
+  margin: calc(var(--u) * 2) 0 0;
+  padding: calc(var(--u) * 1.6) 0 0;
+  border-top: 1px solid rgba(140, 90, 20, 0.28);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.4em 1.4em;
+  font-size: max(11px, calc(var(--u) * 2.05));
+  line-height: 1.7;
+  text-align: left;
+}
+
+.zukan-facts dt {
+  color: var(--ink-soft);
+  letter-spacing: 0.12em;
+}
+
+.zukan-facts dd {
+  margin: 0;
+  letter-spacing: 0.05em;
+}
+
+.zukan-stars {
+  letter-spacing: 0.14em;
+  color: #96741f;
+}
+
+/* なぜこの靴下が届くのか。手紙の引用のように、左に細い線 */
+.zukan-reason {
+  width: 100%;
+  box-sizing: border-box;
+  margin: calc(var(--u) * 1.8) 0 0;
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 2px solid rgba(125, 38, 48, 0.42);
+  font-size: max(11px, calc(var(--u) * 2.05));
+  line-height: 1.85;
+  letter-spacing: 0.04em;
+  text-align: left;
+  color: #3a2010;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zukan-pane,
+  .zukan-pane.is-on,
+  .zukan-item__img,
+  .zukan-rail {
+    transition: none;
+  }
+}
+
+/* ── 題の持ち主の名前（「〇〇の」）。名前が長くても、題の行に収まるよう小さく ── */
+.zukan-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 62%;
+}
+
+.zukan-title__owner {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.56em;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  color: var(--ink-soft);
+}
+
+/* ── まだ届いていない靴下: 紙にインクで写した影のようなシルエット ── */
+.zukan-item.is-locked .zukan-item__img,
+.zukan-detail.is-locked .zukan-detail__img {
+  filter: brightness(0);
+  opacity: 0.32;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+.zukan-item.is-locked:hover .zukan-item__img,
+.zukan-item.is-locked:focus-visible .zukan-item__img {
+  filter: brightness(0);
+  opacity: 0.42;
+}
+
+.zukan-item.is-locked .zukan-item__name {
+  color: var(--ink-soft);
+}
+
+.zukan-stamp--locked {
+  color: var(--ink-soft);
+  border-color: rgba(58, 32, 16, 0.38);
+  border-style: dashed;
+}
+
+.zukan-teaser {
+  text-align: center;
+}
+
+/* 届くヒント。手紙の追伸のように、細い線の下に */
+.zukan-hint {
+  width: 100%;
+  box-sizing: border-box;
+  margin: calc(var(--u) * 2) 0 0;
+  padding: calc(var(--u) * 1.6) 0 0;
+  border-top: 1px solid rgba(140, 90, 20, 0.28);
+  text-align: left;
+}
+
+.zukan-hint__label {
+  margin: 0;
+  font-size: max(10px, calc(var(--u) * 1.85));
+  letter-spacing: 0.2em;
+  color: var(--seal);
+}
+
+.zukan-hint__text {
+  margin: 0.5em 0 0;
+  font-size: max(12px, calc(var(--u) * 2.2));
+  line-height: 1.9;
+  letter-spacing: 0.05em;
+}

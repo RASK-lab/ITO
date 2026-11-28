@@ -8,6 +8,7 @@ import {
   makeXCard,
   sharePageUrl,
 } from "../shareCard";
+import "./ShareDialog.css";
 
 type Props = {
   /** 記録の ID（確定の応答の id）。結果ごとのシェア用のアドレスに使う。 */
@@ -53,7 +54,7 @@ const STORIES_GUIDE =
 /**
  * シェアの画面。シェアする画像と、行き先のボタンを出す。
  * 端末の共有の画面は、スマホの Instagram だけで使う（画像をアプリに渡すため）。
- * スマホでは下から、パソコンでは中央に出る（index.css）。
+ * 机の上に広げた手紙のように、中央に出る（ShareDialog.css）。
  */
 export function ShareDialog({ drawingId, sock, drawingImage, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -222,14 +223,14 @@ export function ShareDialog({ drawingId, sock, drawingImage, onClose }: Props) {
             // 共有の画面を出せるときは、行き先が分かる名前にする。長いので、1 行を使う。
             <button
               type="button"
-              className={canShareImage ? "share-wide" : undefined}
+              className={canShareImage ? "share-primary share-brand share-wide" : "share-primary share-brand"}
               onClick={handleInstagram}
               disabled={!card}
             >
               {canShareImage ? "Instagram ストーリーズ" : "Instagram"}
             </button>
           ) : (
-            <button type="button" onClick={handleCopy} disabled={!card}>
+            <button type="button" className="share-primary" onClick={handleCopy} disabled={!card}>
               画像をコピー
             </button>
           )}
@@ -243,20 +244,20 @@ export function ShareDialog({ drawingId, sock, drawingImage, onClose }: Props) {
             X のアプリが開く（window.open だと、アプリがあってもブラウザで開く）。
           */}
           <a
-            className="share-link"
+            className="share-link share-brand"
             href={xUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
             X
           </a>
-          <button type="button" onClick={handleLine}>
+          <button type="button" className="share-brand" onClick={handleLine}>
             LINE
           </button>
           {/* Instagram が 1 行を使うときは、LINE の隣に並べる（1 個だけ余らせない） */}
           <button
             type="button"
-            className={isTouch && canShareImage ? undefined : "share-wide"}
+            className={isTouch && canShareImage ? "share-close" : "share-close share-wide"}
             onClick={() => dialogRef.current?.close()}
           >
             とじる

@@ -124,7 +124,7 @@ def test_special_writing():
 def test_catalog_is_complete():
     assert catalog.check() == []
     ids = catalog.all_ids()
-    assert len(ids) == 60 and len(set(ids)) == 60   # 印象 × 綺麗さ 50 足 ＋ 幻 10 足
+    assert len(ids) == 34 and len(set(ids)) == 34   # 印象 4 種 × 綺麗さ 5 段の 20 足 ＋ 幻 14 足
     # 台帳の幻は、どれも分析の特別な書き方で出せる
     for sid in ids:
         it = catalog.item(sid)
@@ -136,13 +136,14 @@ def test_catalog_is_complete():
 
 def test_every_cell_maps_to_its_sock():
     seen = set()
-    for imp in axes.IMPRESSIONS:
+    # 台帳にあるのは、分類モデルが出す 4 種の印象の列（20 マス）
+    for imp in catalog.MODEL_IMPRESSIONS:
         for q in (1, 2, 3, 4, 5):
             sid = catalog.sock_id(q, imp)
             c = catalog.item(sid)["classification"]
             assert catalog.FEATURE_TO_IMPRESSION[c["feature"]] == imp and c["beauty"] == q
             seen.add(sid)
-    assert len(seen) == 50
+    assert len(seen) == 20
 
 
 def test_template_comment_uses_sock_name():
@@ -211,13 +212,13 @@ def test_without_rare_designs_regular_sock_is_used(monkeypatch):
 
 
 def test_image_source_prefers_local_then_url(monkeypatch, tmp_path):
-    (tmp_path / "regal-01.png").write_bytes(b"x")
+    (tmp_path / "regal-05.png").write_bytes(b"x")
     monkeypatch.setenv("SOCK_IMAGE_DIR", str(tmp_path))
-    assert catalog.image_source("REGAL-01") == tmp_path / "regal-01.png"
+    assert catalog.image_source("REGAL-05") == tmp_path / "regal-05.png"
     monkeypatch.setattr(catalog, "image_path", lambda sid: None)
     from src.judge.settings import Settings
     monkeypatch.setattr(catalog, "settings", Settings(sock_image_base_url="https://example.com/"))
-    assert catalog.image_source("REGAL-01") == "https://example.com/socks/regal-01.webp"
+    assert catalog.image_source("REGAL-05") == "https://example.com/socks/regal-05.webp"
 
 
 def test_dedicated_strong_impression_sock_is_preferred(monkeypatch):
