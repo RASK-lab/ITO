@@ -107,19 +107,34 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 ## とても強い印象の境目（レアの閾値）
 
 境目は「どのくらいの頻度でレアを出すか」を決める設定値（正解のラベルは無い）。印象ごとに、その印象と
-答えた画像の「いちばん高い確率」の上位 3% に入る値にする（`ml/ito_ml/thresholds.py`）。
-値は `back/src/resources/models/impression.json` の `strong_thresholds`。バックエンドは起動時に読む。
+答えた画像の「いちばん高い確率」の上位 3% に入る値にする。
+
+**本番では、判定のたびに自動で更新する**（`impression/adaptive.py`）。
+
+1. 判定のたびに、その確率を印象ごとの「最近の確率の一覧」に足す（この判定の境目は、足す前の一覧で決める）
+2. 一覧から上位 3% の値を計算し直し、次の判定からの境目にする
+3. 一覧はオブジェクト置き場（R2）の `impression/thresholds-<モデルの印>.json`。眠って起きたら読み直す
+
+| 安全策 | 初期値（環境変数） |
+|---|---|
+| 印象ごとの判定が少ないうちは、`impression.json` の値（リリース前に val ＋ test で決めた値）を使う | 50 件（`STRONG_MIN_COUNT`） |
+| 最近の判定だけで計算する | 2,000 件（`STRONG_WINDOW`） |
+| `impression.json` の値から、この幅より外には動かさない | ± 0.15（`STRONG_MAX_SHIFT`） |
+| 上位何割をレアにするか | 0.97 ＝ 3%（`STRONG_QUANTILE`） |
+| いま置いてあるモデルの判定だけを数える（差し替えたら一覧は最初から） | — |
+| 自動の更新を止める（`impression.json` の値のまま） | `STRONG_AUTO=0` |
+
+- そのとき使った境目と出どころ（`threshold`、`threshold_source`: `prior` か `adaptive`、`threshold_n`）は、
+  判定の記録（`judgments/<id>.json` の `impression`）に残る。「なぜレアになったか」を後から追える。
+- 同じ字でも、いつ書いたかでレアになるかが変わる（「最近の人たちの中で上位 3%」という相対的な基準）。
+- 置き場に読み書きできなくても、判定は止めない。
+
+`impression.json` の値（自動の更新の出発点で、動かせる範囲の中心）は、次で決める。
 
 | いつ | 何の確率で決めるか | コマンド |
 |---|---|---|
-| リリース前 | 学習に使っていない画像（val ＋ test。フォントとくずし字） | `train.py fit` の最後、または `train.py calibrate <model.onnx>` |
-| **リリース後（くり返す）** | **本番の判定の記録**（R2 の `judgments/` の `impression.probs`。アプリの手書きそのもの） | `python ml/tools/recalibrate_from_judgments.py` |
-
-- リリース前の値は、手書きとは見た目の違うデータで決めたもの。本番でレアが出すぎる・出なさすぎることがあるので、
-  記録がたまったら決め直す（数十件ずつでもよい。印象ごとに 20 件に満たない印象は前の値のまま）。
-- 決め直しは、モデルを学習し直さない。`impression.json` の数字が変わるだけなので、コミットしてデプロイすれば効く。
-- `--dry-run` で、書かずに値を確かめられる。`--quantile 0.95` で上位 5% にできる。経過は `strong_history` に残る。
-- いま置いてあるモデルで判定した記録だけを使う（モデルを差し替えたら、そのモデルの記録がたまるまで前の値）。
+| リリース前 | 学習に使っていない画像（val ＋ test） | `train.py fit` の最後、または `train.py calibrate <model.onnx>` |
+| リリース後（必要なら） | 本番の判定の記録（`judgments/`） | `python ml/tools/recalibrate_from_judgments.py`（書き換えてデプロイ。動かせる範囲の中心を本番に合わせ直したいとき） |
 
 ## 印象のモデルを差し替える
 

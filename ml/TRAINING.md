@@ -151,10 +151,12 @@ python ml/tools/train.py predict ml/runs/<日時>-fit-<モデル>/model.onnx 画
 
 くわしくは [back/src/judge/README.md](../back/src/judge/README.md) の「印象のモデルを差し替える」。
 
-## 9. リリース後: レアの閾値を本番の手書きで決め直す（くり返す）
+## 9. リリース後: レアの閾値
 
-本番の確定のたびに、R2 の `judgments/` に印象の確率が残る。それを使って、「とても強い印象」の境目を決め直す
-（モデルは学習し直さない）。リポジトリ（`impression.json` がある PC）と、`ml/r2.env` がある PC で:
+**本番では、判定のたびに自動で更新される**（back/src/judge/README.md の「とても強い印象の境目」）。ふだんは何もしなくてよい。
+
+自動の更新の出発点（`impression.json` の値）を、本番の手書きに合わせ直したいときだけ、次をする
+（判定の記録が R2 の `judgments/` にたまっていれば使える。モデルは学習し直さない）。リポジトリ（`impression.json` がある PC）と、`ml/r2.env` がある PC で:
 
 ```bash
 python ml/tools/recalibrate_from_judgments.py --dry-run   # 値を見るだけ

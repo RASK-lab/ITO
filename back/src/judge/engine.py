@@ -112,6 +112,7 @@ def decide(a: Analysis, prediction: ImpressionPrediction | None) -> dict:
         "impression_probs": prediction.probs if prediction else None,
         "impression_strong": bool(prediction and prediction.strong),
         "impression_threshold": prediction.threshold if prediction else None,
+        "impression_threshold_info": prediction.extra if prediction else None,
         "impression_model": prediction.model if prediction else None,
         "quality_score": round(q, 1), "quality_rank": rank, "is_to": a.is_to_geometry,
     }
@@ -133,6 +134,7 @@ def debug_info(a: Analysis, decision: dict, extra: dict | None = None) -> dict:
             "id": decision["impression"], "source": decision["impression_source"],
             "probs": decision["impression_probs"], "strong": decision["impression_strong"],
             "threshold": decision["impression_threshold"], "model": decision["impression_model"],
+            **(decision.get("impression_threshold_info") or {}),
             "algorithm_candidates": a.axes.candidates,
             "axes": {k: round(v, 2) for k, v in a.axes.scores.items()},
         },

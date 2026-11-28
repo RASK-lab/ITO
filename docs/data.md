@@ -136,13 +136,19 @@ data = json.loads(gzip.decompress(open("<id>.json.gz", "rb").read()))
 | `drawing_id`、`created_at` | 表 `drawings` と同じ |
 | `sock_id`、`comment`、`degraded` | 返したくつしたとメッセージ。`degraded` は AI を使えずテンプレートの文にしたとき true |
 | `quality` | 綺麗さ。`rank`（1〜5）、`score`（品質点。平均 50）、`geometry`（お手本との照合の点数） |
-| `impression` | 印象。`id`（kawaii など）、`source`（`model` か、モデルが無いときの `algorithm`）、`probs`（4 種の確率）、`strong`（とても強いか）、`threshold`、`model`（モデルの名前） |
+| `impression` | 印象。`id`（kawaii など）、`source`（`model` か、モデルが無いときの `algorithm`）、`probs`（4 種の確率）、`strong`（とても強いか）、`threshold`（使った境目）、`threshold_source`（`prior`: impression.json の値、`adaptive`: 本番の確率から自動で決めた値）、`threshold_n`（その印象の最近の判定の件数）、`model`（モデルの名前） |
 | `special`、`special_checks` | 特別な書き方（レアのくつした）の名前と、各条件に当てはまったか |
 | `features`、`geometry_items` | 解析エンジンの特徴量と、お手本との照合の内訳 |
 | `timings_ms` | かかった時間（解析、印象、AI） |
 
 - 置くのは、表 `drawings` に書けたあと。置けなくても確定は止めない（ログに残すだけ）。
 - 分析そのものが失敗して、くつしたを無作為に選んだときは置かない。
+
+### とても強い印象の境目の一覧
+
+| キー | 中身 |
+|---|---|
+| `impression/thresholds-<モデルの印>.json` | 印象ごとの、最近の判定のいちばん高い確率（最近 2,000 件まで）。判定のたびに書き直す。くわしくは back/src/judge/README.md の「とても強い印象の境目」 |
 
 ### シェア用のカードの画像
 

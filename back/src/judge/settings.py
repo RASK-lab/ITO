@@ -11,6 +11,11 @@
 | JUDGE_AI_BUDGET_S | 11 | 1 回の確定で AI に使ってよい合計の秒数。超えたらテンプレートの文（フロントは 15 秒で打ち切るため） |
 | IMPRESSION_MODEL | back/src/resources/models/impression.onnx | 印象の分類モデル（隣に同じ名前の .json が要る） |
 | STRONG_IMPRESSION_DEFAULT | 0.9 | 「とても強い印象」の境目（モデルの .json に strong_thresholds が無いとき） |
+| STRONG_AUTO | 1 | 1 なら、境目を判定のたびに本番の確率から自動で更新する（impression/adaptive.py）。0 なら .json の値のまま |
+| STRONG_QUANTILE | 0.97 | 自動の境目: 最近の判定のうち、確率が上位 (1 - この値) に入る値（0.97 なら 3% がレア） |
+| STRONG_MIN_COUNT | 50 | 自動の境目: 印象ごとの判定がこの件数に満たないうちは、.json の値（リリース前に決めたもの） |
+| STRONG_WINDOW | 2000 | 自動の境目: 印象ごとに、最近のこの件数だけで計算する |
+| STRONG_MAX_SHIFT | 0.15 | 自動の境目: .json の値から、この幅より外には動かさない |
 | SOCK_IMAGE_BASE_URL | なし | 本番で公開しているサイトの URL。AI にくつしたの画像を見せるのに使う（catalog.image_source） |
 | SOCK_IMAGE_DIR | なし | くつしたの画像を置いたフォルダ（手元で、リポジトリの外の画像を使うとき） |
 | DEV | 0 | 1 にすると、開発用の API（/api/judge/*、/api/dev/*）と、判定データの記録（back/src/eval_data/）が有効になる |
@@ -68,6 +73,11 @@ class Settings:
     judge_ai_budget_s: float = float(_env("JUDGE_AI_BUDGET_S", "11"))
     impression_model_path: Path = Path(_env("IMPRESSION_MODEL") or _DEFAULT_MODEL)
     strong_impression_default: float = float(_env("STRONG_IMPRESSION_DEFAULT", "0.9"))
+    strong_auto: bool = _env("STRONG_AUTO", "1") == "1"
+    strong_quantile: float = float(_env("STRONG_QUANTILE", "0.97"))
+    strong_min_count: int = int(_env("STRONG_MIN_COUNT", "50"))
+    strong_window: int = int(_env("STRONG_WINDOW", "2000"))
+    strong_max_shift: float = float(_env("STRONG_MAX_SHIFT", "0.15"))
     sock_image_base_url: str | None = _env("SOCK_IMAGE_BASE_URL")
     dev: bool = _env("DEV", "0") == "1"
 

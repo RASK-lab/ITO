@@ -9,9 +9,11 @@
 - 本番のサーバーは vCPU 1/4 なので、計算に使うスレッドは 1 つ。モデルは最初の 1 回だけ読み込む。
 - モデルが無い・読めないときは None を返す（判定は止めず、アルゴリズムの印象に切り替える。engine.py）。
 
-「とても強い印象」（strong）: いちばん高い確率が、そのクラスの境目（impression.json の
-strong_thresholds）以上のとき。境目は、学習データの中で上位およそ STRONG_QUANTILE に入る値
-（ml/tools/train.py calibrate が書く）。無ければ settings.strong_impression_default。
+「とても強い印象」（strong）: いちばん高い確率が、その印象の境目以上のとき。
+- 本番（predict）: 境目は判定のたびに、本番の確率から自動で更新する（adaptive.py）。判定が少ないうちは、
+  impression.json の strong_thresholds（リリース前に val ＋ test で決めた値）を使う。
+- ImpressionModel.predict だけを呼ぶとき（学習側の確認など）: impression.json の値のまま。
+  無ければ settings.strong_impression_default。
 """
 
 from __future__ import annotations
@@ -121,10 +123,18 @@ def predict(image: Image.Image | None) -> ImpressionPrediction | None:
     if model is None:
         return None
     try:
-        return model.predict(image)
+        prediction = model.predict(image)
     except Exception:  # noqa: BLE001
         log.exception("印象の推論に失敗しました")
         return None
+    if settings.strong_auto:
+        from . import adaptive
+
+        top = prediction.probs[prediction.label]
+        strong, threshold, info = adaptive.ADAPTIVE.judge(model.name, prediction.label, top, prediction.threshold)
+        prediction.strong, prediction.threshold = bool(strong), threshold
+        prediction.extra.update(info)
+    return prediction
 
 
 def reset() -> None:
