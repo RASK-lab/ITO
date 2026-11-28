@@ -69,10 +69,10 @@
     "megabytes": 44.7
   },
   "strong_thresholds": {
-    "kawaii": 0.577,
-    "kakkoii": 0.7919,
-    "teinei": 0.7115,
-    "koseiteki": 0.6362
+    "kawaii": 0.727,
+    "kakkoii": 0.9419,
+    "teinei": 0.8615,
+    "koseiteki": 0.7862
   },
   "strong_quantile": 0.97,
   "strong_calibration": {
@@ -84,7 +84,8 @@
       "teinei": 335,
       "koseiteki": 225
     },
-    "strong_rate": 0.0313
+    "strong_rate": 0.0313,
+    "manual_offset": 0.15
   },
   "strong_history": [
     {
@@ -105,6 +106,23 @@
         "koseiteki": 225
       },
       "strong_rate": 0.0313
+    },
+    {
+      "at": "2026-11-29T04:06:59",
+      "source": "手で引き上げ（val＋test の値 ＋ 0.15）",
+      "reason": "開発者用の確認ページの手書き 28 件で 36% がとても強い印象になったため（＋0.15 で 14%）",
+      "before": {
+        "kawaii": 0.577,
+        "kakkoii": 0.7919,
+        "teinei": 0.7115,
+        "koseiteki": 0.6362
+      },
+      "thresholds": {
+        "kawaii": 0.727,
+        "kakkoii": 0.9419,
+        "teinei": 0.8615,
+        "koseiteki": 0.7862
+      }
     }
   ]
 }
