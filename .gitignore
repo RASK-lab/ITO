@@ -28,6 +28,8 @@ venv/
 
 # ===== Local data written by the backend =====
 back/data/
+# 分析の調整用に DEV=1 で残る判定データ（back/src/judge）
+back/src/eval_data/
 
 # ===== Logs =====
 *.log
@@ -46,3 +48,11 @@ docs/local/
 CLAUDE.md
 AGENTS.md
 .agents/
+
+# ===== 学習データ（ml/README.md。再配布できないデータと、個人の書いた字を含む） =====
+ml/data/
+# 学習の結果（モデル、成績）と、学習用の Python の環境
+ml/runs/
+ml/.venv/
+# R2 の鍵（ml/tools/fetch_labels_r2.py）。絶対にコミットしない
+ml/r2.env
