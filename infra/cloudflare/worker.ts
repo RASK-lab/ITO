@@ -94,7 +94,7 @@ Backend.outboundByHost = {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
@@ -102,6 +102,22 @@ export default {
       return container.fetch(request);
     }
 
+    // (F) トップを開いたら、裏でコンテナを起こしておく（画面の表示は待たせない）
+    if (request.method === "GET" && url.pathname === "/") {
+      ctx.waitUntil(wakeBackend(env));
+    }
+
     return env.ASSETS.fetch(request);
   },
 };
+
+// コンテナに /api/health を送る。眠っていれば、これで起動が始まる
+async function wakeBackend(env: Env): Promise<void> {
+  try {
+    const container = getContainer(env.BACKEND, "backend");
+    const response = await container.fetch(new Request("http://backend/api/health"));
+    await response.body?.cancel();
+  } catch (error) {
+    console.warn("コンテナを起こせませんでした", error);
+  }
+}
