@@ -81,6 +81,16 @@ class AdaptiveThresholds:
         low = max(0.0, prior - settings.strong_max_shift)
         return round(max(q, low), 4), info | {"threshold_source": "adaptive", "threshold_raw": round(q, 4)}
 
+    def snapshot(self, model_name: str, priors: dict[str, float]) -> dict[str, dict]:
+        """印象ごとの、いまの境目と件数（開発用の確認ページ向け）"""
+        with self.lock:
+            self._load(model_name)
+            out = {}
+            for label, prior in priors.items():
+                threshold, info = self.threshold(label, prior)
+                out[label] = {"threshold": threshold, **info}
+            return out
+
     def judge(self, model_name: str, label: str, top: float, prior: float) -> tuple[bool, float, dict]:
         """この判定がとても強い印象か（境目は、この判定を足す前の一覧で決める）。そのあと一覧に足して保存する。"""
         with self.lock:

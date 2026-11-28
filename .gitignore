@@ -28,6 +28,8 @@ venv/
 
 # ===== Local data written by the backend =====
 back/data/
+# 分析の調整用に DEV=1 で残る判定データ（back/src/judge）
+back/src/eval_data/
 
 # ===== Logs =====
 *.log

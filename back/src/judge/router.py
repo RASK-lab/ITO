@@ -11,12 +11,15 @@ service.judge_sync() で呼ばれる（back/src/drawings.py の make_result）�
 | GET | /api/socks | くつした 50 種の台帳（back/src/resources/socks.json の items） |
 | GET | /api/refs/to | 「と」のお手本の点の並び |
 | GET | /api/dev/playground | 手書きで分析を試す確認ページ（DEV=1 のときだけ） |
+| GET | /api/dev/status | 分析の状態（モデル、AI、印象ごとの境目）（DEV=1 のときだけ） |
+| GET | /api/dev/judgments/{id} | 確定（/api/drawings）で残した判定の中身（DEV=1 のときだけ） |
 | POST | /api/dev/samples | 調整用のサンプルを保存（DEV=1 のときだけ） |
 """
 
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -90,6 +93,47 @@ def playground() -> str:
     """手書きで分析を試す確認ページ。内部の評価（品質・印象・特徴量）も表示する。"""
     _require_dev()
     return (Path(__file__).resolve().parent / "playground.html").read_text(encoding="utf-8")
+
+
+@router.get("/dev/status", include_in_schema=False)
+def dev_status() -> dict:
+    """開発用の確認ページ（front の #dev）向け: モデル・AI・印象ごとの境目の、いまの状態。"""
+    _require_dev()
+    from .impression import adaptive
+    from .impression.model import get_model
+    from .llm import usage
+
+    model = get_model()
+    impression = {"loaded": model is not None, "path": str(settings.impression_model_path)}
+    if model is not None:
+        priors = {c: float(model.thresholds.get(c, settings.strong_impression_default)) for c in model.classes}
+        impression |= {
+            "name": model.name, "classes": model.classes, "priors": priors,
+            "thresholds": adaptive.ADAPTIVE.snapshot(model.name, priors) if settings.strong_auto else None,
+            "calibration": model.meta.get("strong_calibration"), "metrics": model.meta.get("metrics"),
+        }
+    return {
+        "impression": impression,
+        "strong": {"auto": settings.strong_auto, "quantile": settings.strong_quantile,
+                   "min_count": settings.strong_min_count, "window": settings.strong_window,
+                   "max_shift": settings.strong_max_shift},
+        "llm": {"enabled": settings.llm_enabled, "model": settings.comment_model, "today": usage.count(),
+                "daily_limit": settings.llm_daily_limit, "budget_s": settings.judge_ai_budget_s},
+    }
+
+
+@router.get("/dev/judgments/{drawing_id}", include_in_schema=False)
+def dev_judgment(drawing_id: str) -> dict:
+    """確定（POST /api/drawings）で残した判定の中身（judgments/<id>.json）。"""
+    _require_dev()
+    from src import storage
+
+    if not re.fullmatch(r"[0-9a-f]{32}", drawing_id):
+        raise HTTPException(status_code=404, detail="Not Found")
+    data = storage.get_object(f"judgments/{drawing_id}.json")
+    if data is None:
+        raise HTTPException(status_code=404, detail="判定の中身がありません（分析が失敗したときは残りません）")
+    return json.loads(data)
 
 
 @router.get("/dev/sock-image/{sock_id}", include_in_schema=False)

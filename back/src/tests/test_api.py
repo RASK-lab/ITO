@@ -97,3 +97,17 @@ def test_developer_words_trigger_rewrite_then_template(dev, monkeypatch):
     assert "使わない言葉" in calls[1]
     assert "判定" not in body["comment"] and "関連" not in body["comment"]  # 最後はテンプレート文
     assert body["degraded"] is True
+
+
+def test_dev_status_and_judgment(dev, monkeypatch, tmp_path):
+    from src import storage
+    assert api.get("/api/dev/status").json()["llm"]["daily_limit"] > 0
+    storage.put_object("judgments/" + "a" * 32 + ".json", b'{"sock_id": "WORN-01"}')
+    assert api.get("/api/dev/judgments/" + "a" * 32).json() == {"sock_id": "WORN-01"}
+    assert api.get("/api/dev/judgments/" + "b" * 32).status_code == 404
+    assert api.get("/api/dev/judgments/../x").status_code == 404
+
+
+def test_dev_status_and_judgment_need_dev():
+    assert api.get("/api/dev/status").status_code == 404
+    assert api.get("/api/dev/judgments/" + "a" * 32).status_code == 404
