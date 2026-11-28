@@ -10,6 +10,7 @@ interface Env {
   DB: D1Database; // (B) wrangler.jsonc の d1_databases
   ANTHROPIC_API_KEY?: string; // (F) wrangler secret。無ければ AI なし（テンプレートの文）
   SOCK_IMAGE_BASE_URL?: string; // (F) wrangler.jsonc の vars
+  BACKEND_WORKERS?: string; // (G) wrangler.jsonc の vars。uvicorn のプロセスの数（vCPU の数に合わせる）
 }
 
 // バックエンドが保存を頼む先。実在しない名前で、Worker の中で受け取る（公開されない）
@@ -92,6 +93,8 @@ export class Backend extends Container<Env> {
       ITO_STORE_URL: `http://${STORE_HOST}`,
       ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
       ...(env.SOCK_IMAGE_BASE_URL ? { SOCK_IMAGE_BASE_URL: env.SOCK_IMAGE_BASE_URL } : {}),
+      // (G) uvicorn は WEB_CONCURRENCY の数だけプロセスを立てる。basic は 1（メモリ 1 GiB に 2 つは入らない）
+      WEB_CONCURRENCY: env.BACKEND_WORKERS ?? "1",
     };
   }
 }

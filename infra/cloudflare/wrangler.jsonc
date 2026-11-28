@@ -17,7 +17,7 @@
       "class_name": "Backend",
       "image": "../docker/back.Dockerfile",
       "image_build_context": "../../back",
-      "instance_type": "basic",
+      "instance_type": "standard-4",
       "max_instances": 1
     }
   ],
@@ -61,6 +61,7 @@
 
   "vars": {
     // Claude にくつしたの画像を見せるための、公開しているサイトの URL（最後の / なし）
-    "SOCK_IMAGE_BASE_URL": "https://hackathon-ito-app.team-kutsushita.workers.dev/"
+    "SOCK_IMAGE_BASE_URL": "https://hackathon-ito-app.team-kutsushita.workers.dev/",
+    "BACKEND_WORKERS": "4"
   }
 }
