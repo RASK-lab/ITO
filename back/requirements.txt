@@ -1,3 +1,12 @@
 fastapi
 uvicorn[standard]
-pillow
+pillow==13.0.0
+# 分析（back/src/judge）: 解析エンジン
+numpy==2.5.5
+scipy==1.18.1
+PyYAML==6.0.4
+pydantic==2.14.4
+# 分析: 印象の分類モデル（ONNX。CPU で動かす）
+onnxruntime==1.32.0
+# 分析: メッセージを書く AI（Claude）
+anthropic==2.14.0

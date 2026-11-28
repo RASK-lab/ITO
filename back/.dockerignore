@@ -6,3 +6,5 @@ __pycache__/
 .env
 .env.*
 *.log
+# DEV=1 で手元に溜まる判定データ（back/src/judge）。イメージに入れない
+src/eval_data/

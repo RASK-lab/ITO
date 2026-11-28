@@ -8,6 +8,8 @@ interface Env {
   ASSETS: Fetcher;
   DRAWINGS: R2Bucket; // (B) wrangler.jsonc の r2_buckets
   DB: D1Database; // (B) wrangler.jsonc の d1_databases
+  ANTHROPIC_API_KEY?: string; // (F) wrangler secret。無ければ AI なし（テンプレートの文）
+  SOCK_IMAGE_BASE_URL?: string; // (F) wrangler.jsonc の vars
 }
 
 // バックエンドが保存を頼む先。実在しない名前で、Worker の中で受け取る（公開されない）
@@ -82,10 +84,16 @@ export class Backend extends Container<Env> {
   defaultPort = 8000;
   sleepAfter = "5m";
 
-  // (D) コンテナに渡す環境変数。これがあるとバックエンドは Worker 経由で保存する
-  envVars = {
-    ITO_STORE_URL: `http://${STORE_HOST}`,
-  };
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // (D) コンテナに渡す環境変数。ITO_STORE_URL があるとバックエンドは Worker 経由で保存する
+    // (F) secret と vars は env にしか入らないので、ここで渡す（無いものは渡さない）
+    this.envVars = {
+      ITO_STORE_URL: `http://${STORE_HOST}`,
+      ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
+      ...(env.SOCK_IMAGE_BASE_URL ? { SOCK_IMAGE_BASE_URL: env.SOCK_IMAGE_BASE_URL } : {}),
+    };
+  }
 }
 
 // (E) クラスの中に static で書くと登録されないので、必ず外で代入する
@@ -94,7 +102,7 @@ Backend.outboundByHost = {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
@@ -102,6 +110,22 @@ export default {
       return container.fetch(request);
     }
 
+    // (F) トップを開いたら、裏でコンテナを起こしておく（画面の表示は待たせない）
+    if (request.method === "GET" && url.pathname === "/") {
+      ctx.waitUntil(wakeBackend(env));
+    }
+
     return env.ASSETS.fetch(request);
   },
 };
+
+// コンテナに /api/health を送る。眠っていれば、これで起動が始まる
+async function wakeBackend(env: Env): Promise<void> {
+  try {
+    const container = getContainer(env.BACKEND, "backend");
+    const response = await container.fetch(new Request("http://backend/api/health"));
+    await response.body?.cancel();
+  } catch (error) {
+    console.warn("コンテナを起こせませんでした", error);
+  }
+}
