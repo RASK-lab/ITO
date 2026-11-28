@@ -9,7 +9,7 @@ import { isLongMessage, letterMessage } from "../resultMessage";
  *   idle       小包が机の上に置いてある（押すと開けはじめる）
  *   untying    封蝋が薄れて消え、垂れた端が引かれて、1 本につながった紐が、端から順にほどけながら、画面の外まで抜けていく
  *   opening    包み紙の合わせ目が少し浮いたあと、そこから光が画面全体へ広がり、包みは、ぼやけながらその光の中へ溶ける
- *   revealing  光が引いていくのと入れ替わりに、靴下がぼやけた所から像を結び、その下に手紙が現れる
+ *   revealing  光が引いていくのと入れ替わりに、靴下が淡い所から現れ、その下に手紙が現れる
  *   done       ボタンが出る
  */
 type Phase = "idle" | "untying" | "opening" | "revealing" | "done";

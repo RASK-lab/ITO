@@ -3,6 +3,7 @@ import { createDeskAmbient } from "../ambient/desk_ambient.js";
 import type { DeskAmbient } from "../ambient/desk_ambient.js";
 import { DESK_PARCEL_ID, NIGHT_CAP_ID, WINDOW_ID, registerWindowAmbient } from "./flyStage";
 import { preloadNight } from "./nightFlow";
+import { preloadSendImages } from "../preloadImages";
 import "./WindowView.css";
 
 /** そよ風の強さと速さ。机と同じ確定値（強さ 2.00、速さ ×1.20）。 */
@@ -35,9 +36,12 @@ export function WindowView({ squeeze }: { /** 絵の中央の幅の縮め方（d
     ambientRef.current?.setSqueeze(squeeze);
   }, [squeeze]);
 
-  // 夜の絵も、書く画面にいる間に読んでおく
+  // 書く画面にいる間に、演出の絵を読んでおく。「確定」のすぐあとに使う封筒の絵を先に読み、済んでから夜の絵を読む
+  // （同時に読むと、遅い回線では、量の多い夜の絵に押されて、封筒の絵が演出に間に合わない）
   useEffect(() => {
-    preloadNight().catch((error) => console.warn("夜の絵を読めません（昼のまま進めます）", error));
+    void preloadSendImages().then(() =>
+      preloadNight().catch((error) => console.warn("夜の絵を読めません（昼のまま進めます）", error)),
+    );
   }, []);
 
   useEffect(() => {

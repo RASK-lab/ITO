@@ -62,6 +62,19 @@ function makeCanvas() {
   return canvas;
 }
 
+/**
+ * 重ねるのに使った canvas を手放す（そよ風の部品へ渡した絵は、部品の側へ写してあるので、もう要らない）。
+ * 1536×1024 の canvas は 1 枚で約 6MB。スマホ・iPad では、残しておくと結果の画面でメモリが足りなくなる。
+ * 大きさを 0 にすると、ブラウザ（特に Safari）が中身をすぐ捨てる。次に要るときは、また作る。
+ */
+function releaseCanvas(canvas: HTMLCanvasElement | null): null {
+  if (canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  return null;
+}
+
 /** 夜の絵を先に読んでおく（書く画面にいる間に呼ぶ）。何度呼んでも、読むのは 1 回 */
 export function preloadNight(): Promise<void> {
   if (!loading) {
@@ -139,6 +152,8 @@ export function drawNightWindow(progress: number) {
   ambient.setImageSource(windowCanvas);
   // 夜は、光のゆらぎを弱める
   ambient.setStrength({ light: 1.3 - 0.8 * night });
+  // 夜になりきったら、これ以上は描き替えないので、重ねるのに使った canvas を手放す
+  if (p >= 1) windowCanvas = releaseCanvas(windowCanvas);
 }
 
 /** 夜の進み具合のうち、空が夜の色になる分（0〜1）。障子の桟などを、同じ調子で暗くするのに使う */
@@ -152,8 +167,10 @@ function mixDesk(k: number) {
   if (!images || !ambient) return;
   if (k >= 1) {
     ambient.setImageSource(images.deskDay);
+    deskCanvas = releaseCanvas(deskCanvas);
   } else if (k <= 0) {
     ambient.setImageSource(images.deskNight);
+    deskCanvas = releaseCanvas(deskCanvas);
   } else {
     deskCanvas ??= makeCanvas();
     const ctx = deskCanvas.getContext("2d");
