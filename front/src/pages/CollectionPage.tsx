@@ -192,7 +192,7 @@ export function CollectionPage({ active, onBack }: Props) {
   const shown = socks === null ? [] : filter === ALL ? socks : socks.filter((s) => s.rarity === filter);
   const special = detail?.classification.special;
   // 届いた靴下。開くたびに読み直す（手紙を出して届いた 1 足を、すぐ図鑑に出す）
-  const owned = socks === null ? new Set<string>() : loadOwnedSocks(socks.map((s) => s.id));
+  const owned = socks === null ? new Set<string>() : loadOwnedSocks(socks);
   const ownedShown = shown.filter((s) => owned.has(s.id)).length;
   const detailOwned = detail !== null && owned.has(detail.id);
 

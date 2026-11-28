@@ -40,25 +40,41 @@ export function addOwnedSock(id: string): void {
   }
 }
 
-/** id から決まる 0〜1 の数（テスト用の埋め方を、毎回同じにする） */
+/**
+ * id から決まる 0〜1 の数（テスト用の埋め方を、毎回同じにする）。
+ * 似た id（HEIR-01、HEIR-02 …）でも散らばるよう、最後によく混ぜる。
+ */
 function hash01(id: string): number {
   let h = 2166136261;
   for (const ch of id) {
     h ^= ch.charCodeAt(0);
     h = Math.imul(h, 16777619);
   }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 }
 
-/** 図鑑で解放されている靴下の id。allIds は図鑑に載っている全部の靴下 */
-export function loadOwnedSocks(allIds: string[]): Set<string> {
-  const owned = new Set(loadStored());
+/**
+ * 図鑑で解放されている靴下の id。socks は図鑑に載っている全部の靴下（id とレアリティ）。
+ * 靴下のデータが入れ替わって、もう無い靴下の id が残っていても、それは数えない。
+ */
+export function loadOwnedSocks(socks: { id: string; rarity: string }[]): Set<string> {
+  const known = new Set(socks.map((s) => s.id));
+  const owned = new Set(loadStored().filter((id) => known.has(id)));
   if (TEST_FILL_RATIO > 0) {
-    const count = Math.round(allIds.length * TEST_FILL_RATIO);
-    [...allIds]
-      .sort((a, b) => hash01(a) - hash01(b))
-      .slice(0, count)
-      .forEach((id) => owned.add(id));
+    // レアリティごとに、同じ割合ずつ埋める（一部の段だけが埋まったり空いたりしないように）
+    const byRarity = new Map<string, string[]>();
+    for (const s of socks) byRarity.set(s.rarity, [...(byRarity.get(s.rarity) ?? []), s.id]);
+    for (const ids of byRarity.values()) {
+      ids
+        .sort((a, b) => hash01(a) - hash01(b))
+        .slice(0, Math.round(ids.length * TEST_FILL_RATIO))
+        .forEach((id) => owned.add(id));
+    }
   }
   return owned;
 }
