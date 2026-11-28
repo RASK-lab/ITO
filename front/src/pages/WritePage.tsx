@@ -5,11 +5,12 @@ import { saveDrawing } from "../api/drawings";
 import type { SavedDrawing } from "../api/drawings";
 import { FlyAway } from "../components/FlyAway";
 import { SendAnimation } from "../components/SendAnimation";
-import { showDeskParcel } from "../components/flyStage";
+import { getDeskAmbient, showDeskParcel } from "../components/flyStage";
 import { drawNightWindow, isDeskNight, preloadNight, returnDeskToDay, setDeskNight } from "../components/nightFlow";
 import { WritingCanvas } from "../components/WritingCanvas";
 import type { WritingCanvasHandle } from "../components/WritingCanvas";
 import { addOwnedSock } from "../ownedSocks";
+import { preloadImage } from "../preloadImages";
 import { displayUserName } from "../userName";
 import { ResultPage } from "./ResultPage";
 import { WaitingPage } from "./WaitingPage";
@@ -121,6 +122,14 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
   useLayoutEffect(() => {
     if (hasResult) showDeskParcel(false);
   }, [hasResult]);
+  // 結果の画面を出している間は、机のそよ風を止める（夜の机の絵のまま、そっと止まる）。
+  // 動かし続けると、スマホ・iPad では、光が広がって靴下が出る瞬間に GPU が足りなくなり、靴下が真っ白な枠になるため。
+  // 結果の画面を外したら、また動かす（昼へ戻る間の絵は、止まっていても nightFlow.ts が描く）
+  useEffect(() => {
+    if (!hasResult) return;
+    getDeskAmbient()?.stop();
+    return () => getDeskAmbient()?.start();
+  }, [hasResult]);
   /** 演出が終わったことを handleConfirm に知らせる */
   const animationDoneRef = useRef<(() => void) | null>(null);
 
@@ -152,6 +161,8 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
     );
     void saving.then((value) => {
       savedRef.current = value;
+      // 届いた靴下の絵を、出す前に読んで描ける状態にしておく（まだ夜の窓を見ている間。出るのは小包を開けたあと）
+      if (value.ok) void preloadImage(value.value.sock.image, true);
     });
     setSavingPromise(saving);
     await animationDone;
