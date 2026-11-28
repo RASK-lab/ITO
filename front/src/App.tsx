@@ -48,8 +48,8 @@ function App() {
     window.location.hash = WRITE_HASH;
   }
 
-  // 開発中だけの近道。書く画面から、最初の画面に戻る。
-  function handleBack() {
+  // 最初の画面（ホーム）に戻る。書く画面の「ホームへ戻る」と、最初の画面から開いた図鑑の「戻る」で使う。
+  function handleHome() {
     window.history.pushState(
       null,
       "",
@@ -68,7 +68,7 @@ function App() {
     if (collectionFrom.current === "write" && loadUserName() !== null) {
       window.location.hash = WRITE_HASH;
     } else {
-      handleBack();
+      handleHome();
     }
   }
 
@@ -81,17 +81,8 @@ function App() {
         onStart={handleStart}
         onCollection={handleCollection}
         onCollectionBack={handleCollectionBack}
+        onHome={handleHome}
       />
-      {/* 開発中だけの近道。画面の左上に重ねて置く。ほかの部品の位置は動かさない。 */}
-      {screen === "write" && (
-        <button
-          type="button"
-          onClick={handleBack}
-          style={{ position: "fixed", top: "1rem", left: "1rem", zIndex: 20, font: "inherit" }}
-        >
-          戻る
-        </button>
-      )}
     </>
   );
 }

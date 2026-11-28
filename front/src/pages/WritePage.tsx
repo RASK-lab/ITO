@@ -14,6 +14,7 @@ import { displayUserName } from "../userName";
 import { ResultPage } from "./ResultPage";
 import { WaitingPage } from "./WaitingPage";
 import "./SkipControl.css";
+import "./WriteFooter.css";
 
 /** 書ける量の上限に達している間、結果の表示がないときに出す案内 */
 const FULL_MESSAGE =
@@ -40,13 +41,15 @@ const FRESH_MS = 800;
  */
 type Props = {
   onCollection: () => void;
+  /** 最初の画面（ホーム）へ戻る */
+  onHome: () => void;
   /** これから書く線のブラシ */
   brush: Brush;
   /** ブラシ選びを開く */
   onBrush: () => void;
 };
 
-export function WritePage({ onCollection, brush, onBrush }: Props) {
+export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
   const canvasRef = useRef<WritingCanvasHandle>(null);
   const [strokeCount, setStrokeCount] = useState(0);
   const [full, setFull] = useState(false);
@@ -307,9 +310,26 @@ export function WritePage({ onCollection, brush, onBrush }: Props) {
         {message || (full ? FULL_MESSAGE : "")}
       </p>
 
-      <button type="button" onClick={onCollection} disabled={leaving} className="collection-link">
-        靴下図鑑を見る
-      </button>
+      {/* いちばん下の行。左にホームへ戻る、右に靴下図鑑（見た目は WriteFooter.css） */}
+      <div className="write-foot">
+        <button
+          type="button"
+          onClick={onHome}
+          disabled={sending || leaving}
+          className="write-foot__btn write-foot__btn--home"
+        >
+          <span className="write-foot__mark" aria-hidden="true">‹</span>
+          ホームへ戻る
+        </button>
+        <button
+          type="button"
+          onClick={onCollection}
+          disabled={leaving}
+          className="write-foot__btn write-foot__btn--zukan"
+        >
+          靴下図鑑を見る
+        </button>
+      </div>
 
       {/*
         結果は、机の場面の上に重ねて出す（夜の机が後ろに見える）。待機中の画面は、演出を飛ばしたときだけ、

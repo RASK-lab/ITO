@@ -15,6 +15,8 @@ type Props = {
   onCollection: () => void;
   /** 靴下図鑑から、元の画面へ戻る */
   onCollectionBack: () => void;
+  /** 書く画面から、最初の画面（ホーム）へ戻る */
+  onHome: () => void;
 };
 
 /**
@@ -26,7 +28,7 @@ type Props = {
  * 外すと、枠が覚えている線が消え、フェードもできないため。
  * 背景の絵と動きは DeskBackground が持つ。
  */
-export function LetterStage({ screen, onStart, onCollection, onCollectionBack }: Props) {
+export function LetterStage({ screen, onStart, onCollection, onCollectionBack, onHome }: Props) {
   /** これから書く線のブラシ。選んだものは、次に開いたときも残る */
   const [brush, setBrush] = useState<Brush>(loadBrush);
   /** 書く画面の上で、ブラシ選びを開いているか（紙の中身が、ブラシ選びに替わる） */
@@ -66,7 +68,7 @@ export function LetterStage({ screen, onStart, onCollection, onCollectionBack }:
             className={`letter-layer letter-layer--write${writeOn ? " is-on" : ""}`}
             inert={!writeOn}
           >
-            <WritePage onCollection={onCollection} brush={brush} onBrush={() => setBrushOpen(true)} />
+            <WritePage onCollection={onCollection} onHome={onHome} brush={brush} onBrush={() => setBrushOpen(true)} />
           </div>
           {/* ブラシ選び。図鑑と同じく、手紙の中身が消えてから浮かぶ（スタイルは CollectionPage.css と BrushPage.css） */}
           <div
