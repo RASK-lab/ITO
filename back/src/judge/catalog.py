@@ -11,7 +11,8 @@
   不器用・暖かい・冷たい）の列は、ふだんは出ない（学習していないため）。
 - レア（幻。特別な書き方で出るくつした）は、台帳の `classification.special` を持つ項目。
   analysis/rare.py の書き方の名前と、台帳の special の名前が違うものは SPECIAL_ALIASES で対応させる。
-- 「とても強い印象」は、印象ごとに決めた激レアのくつした（STRONG_IMPRESSION_SOCKS）が出る。
+- 「とても強い印象」は、台帳に `special` が `strong_<印象>`（例: strong_kawaii）のくつしたがあればそれ、
+  無ければ印象ごとに決めた激レアのくつした（STRONG_IMPRESSION_SOCKS）が出る。
 """
 
 from __future__ import annotations
@@ -98,7 +99,8 @@ def rare_sock_id(special: str | None, impression: str | None = None) -> str | No
     if not special:
         return None
     if special == "strong_impression":
-        sid = STRONG_IMPRESSION_SOCKS.get(impression or "")
+        # 台帳に専用のくつした（special: strong_<印象>）があれば、それを優先する
+        sid = _rares().get(f"strong_{impression}") or STRONG_IMPRESSION_SOCKS.get(impression or "")
         return sid if sid in _items() else None
     return _rares().get(SPECIAL_ALIASES.get(special, special))
 
@@ -176,7 +178,7 @@ def check() -> list[str]:
     """台帳の不備（50 マスの欠け・知らない印象名・知らない special）を返す。空なら問題なし。"""
     from .analysis.rare import NOTES
 
-    known = set(NOTES) | set(SPECIAL_ALIASES.values())
+    known = set(NOTES) | set(SPECIAL_ALIASES.values()) | {f"strong_{imp}" for imp in MODEL_IMPRESSIONS}
     problems = []
     for imp, sid in STRONG_IMPRESSION_SOCKS.items():
         if sid not in _items():

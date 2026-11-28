@@ -218,3 +218,18 @@ def test_image_source_prefers_local_then_url(monkeypatch, tmp_path):
     from src.judge.settings import Settings
     monkeypatch.setattr(catalog, "settings", Settings(sock_image_base_url="https://example.com/"))
     assert catalog.image_source("REGAL-01") == "https://example.com/socks/regal-01.webp"
+
+
+def test_dedicated_strong_impression_sock_is_preferred(monkeypatch):
+    item = {"id": "RARE-11", "level": 7, "rarity": "幻", "name": "とびきり可愛い靴下", "comment": "説明",
+            "image": "/socks/rare-11.webp", "classification": {"special": "strong_kawaii", "review": {"reason": "…"}}}
+    items = tuple(catalog._items_tuple()) + (item,)
+    monkeypatch.setattr(catalog, "_items_tuple", lambda: items)
+    catalog.clear_cache()
+    try:
+        assert catalog.check() == []
+        assert catalog.rare_sock_id("strong_impression", "kawaii") == "RARE-11"
+        assert catalog.rare_sock_id("strong_impression", "teinei") == catalog.STRONG_IMPRESSION_SOCKS["teinei"]
+    finally:
+        monkeypatch.undo()
+        catalog.clear_cache()

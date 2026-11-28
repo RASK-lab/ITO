@@ -99,7 +99,7 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 | `very_slow` | 60 秒以上 | RARE-07 |
 | `very_small` | 字がキャンバスの 5% 未満 | RARE-08 |
 | `very_large` | 字がキャンバスの 95% 以上 | RARE-09 |
-| `strong_impression` | **印象の確率が、その印象の境目以上**（その印象の上位 3%。下の「とても強い印象の境目」） | 可愛い APEX-02、かっこいい APEX-01、丁寧 APEX-05、個性的 APEX-04（ふだん出ない列の激レア） |
+| `strong_impression` | **印象の確率が、その印象の境目以上**（その印象の上位 3%。下の「とても強い印象の境目」） | 台帳に `special: strong_<印象>`（例: strong_kawaii）の靴下があればそれ。無ければ 可愛い APEX-02、かっこいい APEX-01、丁寧 APEX-05、個性的 APEX-04（ふだん出ない列の激レア） |
 | `balanced` | どの印象の軸にも偏らない | RARE-10 |
 
 しきい値は、台帳のくつしたの説明（「0.5秒未満」「60秒以上」「5%にも満たない」）に合わせた。
