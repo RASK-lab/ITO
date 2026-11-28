@@ -12,6 +12,7 @@
 | 書かれた「と」の画像（大小 2 枚） | オブジェクト置き場（Cloudflare R2） | フォルダ `back/data/objects/` | キー `drawings/<id>_1024.png`、`drawings/<id>_256.png` |
 | 書かれた「と」の線のデータ | オブジェクト置き場（Cloudflare R2） | フォルダ `back/data/objects/` | キー `drawings/<id>.json.gz` |
 | 「と」の台帳（いつ、どの画像、分析結果） | データベース（Cloudflare D1） | SQLite のファイル `back/data/ito.sqlite3` | 表 `drawings` |
+| 判定の中身（綺麗さ・印象の確率・特別な書き方など。結果 1 件に 1 つ） | オブジェクト置き場（Cloudflare R2） | フォルダ `back/data/objects/` | キー `judgments/<id>.json` |
 | シェア用のカードの画像（結果 1 件に 1 枚。シェアの画面を開いた結果だけ） | オブジェクト置き場（Cloudflare R2） | フォルダ `back/data/objects/` | キー `cards/<id>.jpg` |
 
 考え方:
@@ -117,6 +118,37 @@ data = json.loads(gzip.decompress(open("<id>.json.gz", "rb").read()))
 表は、最初の確定のときに自動で作られます（`back/src/db.py` の `SCHEMA`）。列を変えるときは、手元の `ito.sqlite3` を消してから作り直してください（作り直すと、手元の記録は消えます）。
 
 `target` の列を足したときも、移行の仕組みは作っていません。手元の台帳は開発用なので、`target` の列がない古い `ito.sqlite3` が残っていたら、消して作り直してください（`docker compose exec backend rm data/ito.sqlite3`）。
+
+### 判定の中身
+
+確定（`POST /api/drawings`）のたびに、分析（back/src/judge）の中身を JSON で残す。利用者には見せない
+（応答にも出さない）。実際の手書きでどう判定したかを、あとで見直す・しきい値を調整するために使う。
+
+| キー | 中身 |
+|---|---|
+| `judgments/<id>.json` | `<id>` は表 `drawings` の `id` と同じ |
+
+主な項目（全部は `back/src/judge/engine.py` の `debug_info`。形を変えたら `version` を上げる）:
+
+| 項目 | 中身 |
+|---|---|
+| `version` | 記録の形の版（いまは 1） |
+| `drawing_id`、`created_at` | 表 `drawings` と同じ |
+| `sock_id`、`comment`、`degraded` | 返したくつしたとメッセージ。`degraded` は AI を使えずテンプレートの文にしたとき true |
+| `quality` | 綺麗さ。`rank`（1〜5）、`score`（品質点。平均 50）、`geometry`（お手本との照合の点数） |
+| `impression` | 印象。`id`（kawaii など）、`source`（`model` か、モデルが無いときの `algorithm`）、`probs`（4 種の確率）、`strong`（とても強いか）、`threshold`（使った境目）、`threshold_source`（`prior`: impression.json の値、`adaptive`: 本番の確率から自動で決めた値）、`threshold_n`（その印象の最近の判定の件数）、`model`（モデルの名前） |
+| `special`、`special_checks` | 特別な書き方（レアのくつした）の名前と、各条件に当てはまったか |
+| `features`、`geometry_items` | 解析エンジンの特徴量と、お手本との照合の内訳 |
+| `timings_ms` | かかった時間（解析、印象、AI） |
+
+- 置くのは、表 `drawings` に書けたあと。置けなくても確定は止めない（ログに残すだけ）。
+- 分析そのものが失敗して、くつしたを無作為に選んだときは置かない。
+
+### とても強い印象の境目の一覧
+
+| キー | 中身 |
+|---|---|
+| `impression/thresholds-<モデルの印>.json` | 印象ごとの、最近の判定のいちばん高い確率（最近 2,000 件まで）。判定のたびに書き直す。くわしくは back/src/judge/README.md の「とても強い印象の境目」 |
 
 ### シェア用のカードの画像
 
