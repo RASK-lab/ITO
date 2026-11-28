@@ -43,6 +43,8 @@ type Judgment = {
   ai_timeout?: boolean;
   ai_error?: boolean;
   comment_retried?: boolean;
+  comment_retry_reasons?: string[];
+  impression_required?: boolean;
   [key: string]: unknown;
 };
 
@@ -286,9 +288,15 @@ function JudgmentView({ j }: { j: Judgment }) {
             <th>メッセージ</th>
             <td>
               {j.degraded ? "テンプレートの文" : "Claude が書いた文"}
-              {j.comment_retried ? "（使わない言葉が入ったので 1 回書き直させた）" : ""}
+              {j.comment_retried ? "（1 回書き直させた）" : ""}
               {j.ai_timeout ? "（時間切れ）" : ""}
               {j.ai_error ? "（AI の失敗）" : ""}
+              <div className="dev-muted">
+                {j.impression_required === false
+                  ? "印象には触れなくてよい（アルゴリズムだけで決まるレア）"
+                  : `印象「${LABELS[j.impression.id] ?? j.impression.id}」に必ず触れる`}
+                {j.comment_retry_reasons?.map((r) => <div key={r}>書き直させた理由: {r}</div>)}
+              </div>
             </td>
           </tr>
           <tr>

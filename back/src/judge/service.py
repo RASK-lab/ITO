@@ -42,7 +42,7 @@ from .analysis import rare
 from .analysis.axes import IMPRESSION_LABELS
 from .impression import model as impression_model
 from .llm import client as llm
-from .llm.prompts import comment_user_text, forbidden_words_in
+from .llm.prompts import comment_user_text, forbidden_words_in, mentions_impression
 from .settings import settings
 
 log = logging.getLogger(__name__)
@@ -109,6 +109,10 @@ async def _comment(a: engine.Analysis, d: dict, png: bytes, timings: dict) -> tu
     sid = d["sock_id"]
     sock_image = catalog.image_source(sid)
     extra["sock_image_used"] = str(sock_image) if sock_image else None
+    # 印象がくつしたを決めたか（通常のマス、とても強い印象のレア）。アルゴリズムだけで決まるレア
+    # （一筆書き・書き順が逆など）は印象を見ていないので、AI にも印象を渡さず、触れなくてよい
+    impression_used = d["special"] in (None, "strong_impression")
+    extra["impression_required"] = impression_used
     special_note = None
     if d["special"] == "strong_impression":
         special_note = f"「{IMPRESSION_LABELS[d['impression']]}」の性格がとびきり強く表れた"
@@ -116,23 +120,36 @@ async def _comment(a: engine.Analysis, d: dict, png: bytes, timings: dict) -> tu
         special_note = rare.NOTES.get(d["special"])
     user_text = comment_user_text(
         sock_label=catalog.label(sid),
-        impression_label=IMPRESSION_LABELS[d["impression"]],
+        impression_label=IMPRESSION_LABELS[d["impression"]] if impression_used else None,
         quality_rank=d["quality_rank"],
         special_note=special_note,
         judge_reason=None,
-        feature_text=a.axes.reasons.get(d["impression"], []),
+        feature_text=a.axes.reasons.get(d["impression"], []) if impression_used else [],
         description=catalog.description(sid),
         has_image=sock_image is not None,
     )
+    label = IMPRESSION_LABELS[d["impression"]]
+
+    def problems(text: str) -> list[str]:
+        """書き直してほしい点（無ければ空）"""
+        out = []
+        if bad := forbidden_words_in(text):
+            out.append(f"使わない言葉（{'、'.join(bad)}）が入っていました。その言葉を使わずに書いてください。")
+        if impression_used and not mentions_impression(text, d["impression"]):
+            out.append(f"この「と」の性格「{label}」に触れていませんでした。「{label}」という言葉（または、その言い換え）を必ず使い、"
+                       "その性格が靴下に表れたことを書いてください。")
+        return out
+
     t = time.perf_counter()
     c = await llm.comment(png, sock_image, user_text)
-    # 「選ばれた」「判定」など、利用者から見て不自然な言葉が入っていたら 1 回だけ書き直させる
-    if c is not None and (bad := forbidden_words_in(c.comment)):
+    # 仕組みの言葉が入っている、印象に触れていない、のどちらかなら 1 回だけ書き直させる。
+    # それでも直らなければテンプレートの文（印象の言葉が必ず入る）
+    if c is not None and (issues := problems(c.comment)):
         extra["comment_retried"] = True
-        c = await llm.comment(png, sock_image, user_text + (
-            f"\n前回の文章には使わない言葉（{'、'.join(bad)}）が入っていました。"
-            "その言葉を使わずに、編み上がった靴下を手渡す言葉として書き直してください。"))
-        if c is not None and forbidden_words_in(c.comment):
+        extra["comment_retry_reasons"] = issues
+        c = await llm.comment(png, sock_image, user_text + "\n前回の文章について: " + " ".join(issues)
+                              + " 編み上がった靴下を手渡す言葉として書き直してください。")
+        if c is not None and problems(c.comment):
             c = None
     timings["ai_comment"] = int((time.perf_counter() - t) * 1000)
     comment = c.comment.strip() if c is not None and c.comment.strip() else None

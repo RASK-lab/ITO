@@ -23,6 +23,15 @@ def _payload(char="と", **kw):
     }
 
 
+def _fake_impression(monkeypatch, label, strong=False):
+    from src.judge.impression import model as impression_model
+    from src.judge.impression.model import ImpressionPrediction
+
+    probs = {c: 0.1 for c in ("kawaii", "kakkoii", "teinei", "koseiteki")} | {label: 0.7}
+    monkeypatch.setattr(impression_model, "predict", lambda image: ImpressionPrediction(
+        label=label, probs=probs, strong=strong, threshold=0.9, model="fake"))
+
+
 @pytest.fixture()
 def dev(monkeypatch):
     monkeypatch.setattr(judge_router, "settings", dataclasses.replace(settings, dev=True))
@@ -74,12 +83,14 @@ def test_full_with_llm(dev, monkeypatch):
 
     async def comment(png, sock_image, text):
         seen["text"] = text
-        return SockComment(comment="あなたの「と」から編み上がった一足です。")
+        return SockComment(comment="あなたの丁寧な「と」から編み上がった一足です。")
 
+    _fake_impression(monkeypatch, "teinei")
     monkeypatch.setattr(llm_client, "comment", comment)
-    body = api.post("/api/judge/full", json=_payload(noise=0.03, seed=1)).json()
+    body = api.post("/api/judge/full", json=_payload(noise=0.08, seed=1)).json()
     assert body["degraded"] is False
-    assert body["comment"] == "あなたの「と」から編み上がった一足です。"
+    assert body["comment"] == "あなたの丁寧な「と」から編み上がった一足です。"
+    assert "この「と」の性格" in seen["text"]
     assert "編み上がった" in seen["text"] and "選ばれた" not in seen["text"]
     assert "靴下の見た目" in seen["text"]
 
@@ -111,3 +122,61 @@ def test_dev_status_and_judgment(dev, monkeypatch, tmp_path):
 def test_dev_status_and_judgment_need_dev():
     assert api.get("/api/dev/status").status_code == 404
     assert api.get("/api/dev/judgments/" + "a" * 32).status_code == 404
+
+
+def test_message_must_mention_impression(dev, monkeypatch):
+    # 印象に触れていない文 → 1 回だけ書き直させる → 触れていれば使う
+    calls = []
+
+    async def comment(png, sock_image, text):
+        calls.append(text)
+        return SockComment(comment="すてきな一足が編み上がりました。" if len(calls) == 1
+                           else "あなたのかっこいい「と」から、すてきな一足が編み上がりました。")
+
+    _fake_impression(monkeypatch, "kakkoii")
+    monkeypatch.setattr(llm_client, "comment", comment)
+    body = api.post("/api/judge/full", json=_payload(noise=0.08, seed=1)).json()
+    assert len(calls) == 2 and "「かっこいい」に触れていませんでした" in calls[1]
+    assert body["degraded"] is False and "かっこいい" in body["comment"]
+
+
+def test_message_without_impression_twice_falls_back_to_template(dev, monkeypatch):
+    async def comment(png, sock_image, text):
+        return SockComment(comment="すてきな一足が編み上がりました。")
+
+    for label, word in (("kawaii", "可愛"), ("teinei", "丁寧"), ("koseiteki", "個性")):
+        _fake_impression(monkeypatch, label)
+        monkeypatch.setattr(llm_client, "comment", comment)
+        body = api.post("/api/judge/full", json=_payload(noise=0.08, seed=1)).json()
+        assert body["degraded"] is True and word in body["comment"]   # テンプレートの文には印象が入る
+
+
+def test_strong_impression_rare_also_mentions_impression(dev, monkeypatch):
+    calls = []
+
+    async def comment(png, sock_image, text):
+        calls.append(text)
+        return SockComment(comment="とびきり丁寧な書きぶりが、白銀の一足になりました。")
+
+    _fake_impression(monkeypatch, "teinei", strong=True)
+    monkeypatch.setattr(llm_client, "comment", comment)
+    body = api.post("/api/judge/full", json=_payload(noise=0.08, seed=1)).json()
+    assert body["sock_id"] == "APEX-05" and body["degraded"] is False and len(calls) == 1
+    assert "この「と」の性格" in calls[0]
+
+
+def test_algorithm_rare_does_not_need_impression(dev, monkeypatch):
+    # アルゴリズムだけで決まるレア（ここでは一筆書き）は、印象を AI に渡さず、触れなくてよい
+    calls = []
+
+    async def comment(png, sock_image, text):
+        calls.append(text)
+        return SockComment(comment="一本の糸で編み上がった、不思議な一足です。")
+
+    _fake_impression(monkeypatch, "kawaii")
+    monkeypatch.setattr(llm_client, "comment", comment)
+    payload = _payload(noise=0.08, seed=1)
+    payload["strokes"] = payload["strokes"][:1]
+    body = api.post("/api/judge/full", json=payload).json()
+    assert body["degraded"] is False and len(calls) == 1
+    assert "この「と」の性格" not in calls[0]
