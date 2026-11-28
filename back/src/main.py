@@ -3,6 +3,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from src.drawings import router as drawings_router
+# 分析（「と」の判定とくつしたの選定、AI のメッセージ）。画面からは /api/drawings 経由で使う。
+# /api/judge/*・/api/dev/* は分析を単体で確かめるための口（DEV=1 のときだけ。back/src/judge/README.md）。
+from src.judge.router import router as judge_router
 from src.labeling import router as labeling_router
 from src.share import router as share_router
 
@@ -12,6 +15,7 @@ app = FastAPI(
 )
 
 app.include_router(drawings_router)
+app.include_router(judge_router)
 app.include_router(share_router)
 # 学習データのラベル付け（画面は /label/。ml/README.md）
 app.include_router(labeling_router)

@@ -12,6 +12,8 @@
   python ml/tools/train.py cv --backbone resnet18 --unfreeze 1 99 --epochs 10
   # 3. 選んだモデルで本番用を学習し、ONNX に書き出す
   python ml/tools/train.py fit --backbone dinov2_s --unfreeze 1
+  # 前に作ったモデルに「とても強い印象」の境目を書き足す（fit は自動で書く）
+  python ml/tools/train.py calibrate ml/runs/<日時>-fit-resnet18/model.onnx
   # 書き出したモデルで推論してみる
   python ml/tools/train.py predict ml/runs/<日時>-fit-dinov2_s/model.onnx 画像.png ...
 
@@ -59,6 +61,9 @@ from ito_ml.preprocess import IMAGE_SIZE, PREPROCESS_VERSION  # noqa: E402
 
 RUNS = ML / "runs"
 FOLDS = 5
+# 「とても強い印象」の境目: 学習データで、その印象と答えた画像のうち、確率が上位 3% に入る値
+STRONG_QUANTILE = 0.97
+STRONG_MIN_COUNT = 20
 
 
 # ---------- 共通 ----------
@@ -351,6 +356,10 @@ def cmd_fit(args) -> None:
     }
     torch.save({"state_dict": model.state_dict(), "meta": meta, "info": info}, out / "model.pt")
     export_onnx(model.cpu().eval(), meta, out, (val or test or train)[:64], args)
+    # 「とても強い印象」の境目（本番でレアのくつしたを出すのに使う）
+    for name in ("model.onnx", "model.int8.onnx"):
+        if (out / name).exists():
+            meta |= calibrate_strong(out / name, rows, args.quantile)
     write_report(out, f"学習の結果（{args.backbone}）",
                  {"偏り（train）": balance.describe(labels, sources, classes),
                   **{name: metrics.format_report(rep, classes) for name, rep in reports.items()},
@@ -486,6 +495,53 @@ def export_onnx(model, meta: dict, out: Path, check_rows: list[dict], args) -> N
     meta["onnx_check"] = checks
 
 
+def calibrate_strong(onnx_path: Path, rows: list[dict], quantile: float, batch: int = 64) -> dict:
+    """「とても強い印象」の境目を、学習データでの確率の分布から決めて、隣の .json に書く。
+
+    印象ごとに、その印象と答えた画像の「いちばん高い確率」の上位 (1 - quantile) に入る値を境目にする。
+    その印象と答えた画像が STRONG_MIN_COUNT 枚より少なければ、境目は書かない（本番の既定値を使う）。
+    """
+    from PIL import Image
+
+    from ito_ml.infer import ImpressionModel, softmax
+
+    model = ImpressionModel(onnx_path)
+    name = model.session.get_inputs()[0].name
+    temperature = float(model.meta.get("temperature", 1.0))
+    probs = []
+    for i in range(0, len(rows), batch):
+        # 書き出した画像は、もう normalize したもの（本番は normalize してから同じものを渡す）
+        x = np.stack([np.asarray(Image.open(r["path"]).convert("L"), dtype=np.float32) / 255.0
+                      for r in rows[i:i + batch]])[:, None]
+        probs.append(softmax(model.session.run(None, {name: x})[0], temperature))
+    p = np.concatenate(probs)
+    pred, top = p.argmax(1), p.max(1)
+    thresholds, counts = {}, {}
+    for k, c in enumerate(model.classes):
+        values = top[pred == k]
+        counts[c] = int(len(values))
+        if len(values) >= STRONG_MIN_COUNT:
+            thresholds[c] = round(float(np.quantile(values, quantile)), 4)
+    strong = sum(int((top[pred == k] >= thresholds[c]).sum()) for k, c in enumerate(model.classes) if c in thresholds)
+    info = {"strong_thresholds": thresholds, "strong_quantile": quantile,
+            "strong_calibration": {"n": int(len(rows)), "predicted": counts, "strong_rate": round(strong / len(rows), 4)}}
+    meta_path = Path(onnx_path).with_suffix(".json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_path.write_text(json.dumps(meta | info, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"とても強い印象の境目（上位 {100 * (1 - quantile):.0f}%）: {thresholds}"
+          f"（学習データ {len(rows)} 枚のうち {100 * info['strong_calibration']['strong_rate']:.1f}% が当てはまる）→ {meta_path}")
+    return info
+
+
+def cmd_calibrate(args) -> None:
+    _, rows, _, _ = load_data(args)
+    model = Path(args.model)
+    calibrate_strong(model, rows, args.quantile)
+    int8 = model.with_name("model.int8.onnx")
+    if model.name == "model.onnx" and int8.exists():
+        calibrate_strong(int8, rows, args.quantile)
+
+
 def cmd_export(args) -> None:
     saved = torch.load(args.checkpoint, weights_only=False)
     meta, info = saved["meta"], saved["info"]
@@ -575,7 +631,14 @@ def main() -> None:
     p.add_argument("--wd", type=float, default=0.05)
     p.add_argument("--dropout", type=float, default=0.2)
     p.add_argument("--use-val-for-train", action="store_true", help="最後の本番用だけ: val も学習に使う")
+    p.add_argument("--quantile", type=float, default=STRONG_QUANTILE, help="とても強い印象の境目（上位何割か）")
     p.set_defaults(func=cmd_fit)
+
+    p = sub.add_parser("calibrate", help="できているモデルに「とても強い印象」の境目を書き足す")
+    common(p)
+    p.add_argument("model", help="model.onnx のパス（隣の model.json に書く）")
+    p.add_argument("--quantile", type=float, default=STRONG_QUANTILE)
+    p.set_defaults(func=cmd_calibrate)
 
     p = sub.add_parser("cv", help="学習し直す範囲ごとの交差検証（分類の部分だけ／後ろだけ／全体）")
     common(p)

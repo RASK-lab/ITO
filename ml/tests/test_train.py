@@ -106,6 +106,7 @@ def test_fit_exports_onnx_and_predicts(tmp_path, monkeypatch):
 
     export = _fake_export(tmp_path / "export")
     monkeypatch.setattr(train, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(train, "STRONG_MIN_COUNT", 1)
     monkeypatch.setattr(sys, "argv", ["train.py", "fit", "--export", str(export), "--backbone", "resnet18",
                                       "--no-pretrained", "--epochs", "1", "--unfreeze", "1", "--batch", "8",
                                       "--workers", "0", "--views", "1", "--head-epochs", "2", "--device", "cpu"])
@@ -117,6 +118,13 @@ def test_fit_exports_onnx_and_predicts(tmp_path, monkeypatch):
 
     result = ImpressionModel(run / "model.onnx").predict(Image.new("RGB", (400, 300), "white"))
     assert result["label"] in meta["classes"] and abs(sum(result["probs"].values()) - 1) < 1e-3
+    # 「とても強い印象」の境目が書かれ、本番の読み込み（back/src/judge/impression）でも使える
+    assert meta["strong_thresholds"] and set(meta["strong_thresholds"]) <= set(meta["classes"])
+    from src.judge.impression.model import ImpressionModel as BackModel
+    back = BackModel(run / "model.onnx")
+    assert back.thresholds == meta["strong_thresholds"]
+    pred = back.predict(Image.new("L", (300, 300), 255))
+    assert pred.strong == (pred.probs[pred.label] >= pred.threshold)
 
 
 sys.path.insert(0, str(ML / "tools"))
