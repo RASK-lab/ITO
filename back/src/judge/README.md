@@ -94,7 +94,7 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 
 | 書き方 | 条件 | くつした |
 |---|---|---|
-| `not_to` | 「と」と読めない（アルゴリズム） | RARE-01 |
+| `not_to` | 「と」と読めない: お手本の「と」との一致が 25 点未満、または形の近い字（ト・こ・し・て）のほうが 20 点以上近い（`engine.py` の `IS_TO_MIN_GEOMETRY`、`NOT_TO_MARGIN`） | RARE-01 |
 | `one_stroke` | 一筆で書いた | RARE-02 |
 | `reversed_order` | 書き順が逆 | RARE-03 |
 | `many_taps` | 誤タップ・継ぎ足しが 3 つ以上 | RARE-04 |
@@ -133,7 +133,7 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 - 同じ字でも、いつ書いたかでレアになるかが変わる（「最近の人たちの中で上位 3%」という相対的な基準）。
 - 置き場に読み書きできなくても、判定は止めない。
 
-`impression.json` の値（自動の更新の出発点で、動かせる範囲の中心）は、次で決める。
+`impression.json` の値（自動の更新の出発点で、動かせる範囲の中心）は、次で決める。いまの値は、val ＋ test で決めた値に **＋0.15**（手書きでは確率が高めに出て、確認ページの 28 件で 36% がとても強い印象になったため。経過は `strong_history`）。
 
 | いつ | 何の確率で決めるか | コマンド |
 |---|---|---|
@@ -173,27 +173,18 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 
 本番の判定の中身は R2 の `judgments/<id>.json` に残る（[docs/data.md](../../../docs/data.md#判定の中身)）。実際の手書きでの綺麗さ・印象・特別な書き方の出かたを見て、しきい値を調整する。
 
-## 開発者用の確認ページ（本番と同じ判定を、この PC で全部試す）
+## 分析ツール（本番でも、判定の中身を見る）
 
-フロントの `http://localhost:5173/#dev`（`front/src/pages/DevPage.tsx`。`npm run dev` のときだけ。本番のビルドには入らない）。
+フロントの `#analysis`（例: `https://<公開しているサイト>/#analysis`。`front/src/pages/AnalysisPage.tsx`）。
 
-- 本番と同じ書く枠と同じ確定（`POST /api/drawings`）を使う。印象のモデル（ResNet18）、Claude のメッセージ、
-  とても強い印象の境目の自動更新、判定の記録まで、本番と同じ処理が動く。
-- 結果のくつしたとメッセージに加えて、判定の中身（綺麗さ、印象 4 種の確率と境目、特別な書き方の各条件、
-  AI を使えたか、時間、特徴量）を出す（`GET /api/dev/judgments/<id>`）。「本番の結果の画面で見る」で、利用者が見る画面も確かめられる。
-- 上には、分析の状態（モデルを読めたか、Claude のキー、今日の回数、印象ごとのいまの境目と件数）を出す（`GET /api/dev/status`）。
-
-起動（Windows、リポジトリの直下で。バックエンドとフロントの窓が開き、ブラウザで確認ページが開く）:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\dev-judge.ps1
-```
-
-手で起動するとき: `back/` で `DEV=1 .venv/Scripts/python -m uvicorn src.main:app --port 8000`、`front/` で
-`ITO_API_TARGET=http://localhost:8000 npm run dev`（PowerShell は `$env:DEV="1"` などで先に設定する）。
-
-本番との違い: 保存先（R2 → `back/data/objects/`、D1 → `back/data/ito.sqlite3`）と CPU の速さ（本番は vCPU 1/4）だけ。
-Claude のキー（`.env` の `ANTHROPIC_API_KEY`）が無いと、メッセージはテンプレートの文になる。Claude を呼ぶたびに費用がかかる（1 回 0.1〜0.3 円ほど）。
+- 書く画面と同じ書く枠・ブラシ・確定（`POST /api/drawings`）を使い、くつしたとメッセージに加えて、判定の中身
+  （綺麗さ、印象 4 種の確率と閾値、特別な書き方の各条件、時間、特徴量）を出す（`GET /api/analysis/judgments/<id>`）。
+  上には分析の状態（モデル、Claude、印象ごとのいまの閾値と件数）を出す（`GET /api/analysis/status`）。
+- **合言葉が要る**（ヘッダー `X-Analysis-Passcode`）。合言葉の SHA-256 は `back/src/resources/analysis.json`。
+  環境変数 `ANALYSIS_PASSCODE` があればそちらが優先。手元で `DEV=1` なら要らない。合言葉は口頭などで伝える。
+- ここで確定した「と」も本番の記録になる（書いた人の名前は「分析ツール」）。レアの閾値の自動更新にも入る。
+- 手元では `powershell -ExecutionPolicy Bypass -File scripts\dev-judge.ps1`（バックエンドを DEV=1、フロントを
+  `ITO_API_TARGET=http://localhost:8000 npm run dev` で起動し、`http://localhost:5173/#analysis` を開く）。
 
 ## 開発（`back/` で）
 

@@ -33,6 +33,7 @@ ITO にある API を、1 枚で見渡すための一覧です。送る内容と
 | POST | `/api/judge/full` | 分析だけを試す（AI あり。保存しない）。**`DEV=1` のときだけ**（AI の費用がかかるため） | `{canvas, strokes}`（線の形は `/api/drawings` と同じ） | `{sock_id, comment, degraded, debug}` |
 | POST | `/api/judge/geometry` | 同上（AI なし）。**`DEV=1` のときだけ** | 同上 | 同上 |
 | — | `/api/dev/*` | 開発用の確認ページなど（`DEV=1` のときだけ） | — | — |
+| GET | `/api/analysis/status`、`/api/analysis/judgments/{id}` | 分析ツール（`#analysis`）向けの、分析の状態と判定の中身。**合言葉（`X-Analysis-Passcode`）が要る**。本番でも使える | — | 状態・判定の中身の JSON |
 
 ## 3. バックエンドが Worker に頼む口（本番だけ。仮）
 

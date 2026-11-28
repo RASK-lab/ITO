@@ -1,0 +1,4 @@
+{
+  "_": "分析ツール（フロントの #analysis、/api/analysis/*）の合言葉の SHA-256。合言葉そのものは置かない。環境変数 ANALYSIS_PASSCODE があればそちらが優先",
+  "passcode_sha256": "a236aa52339462cb3e0ca384b3bc36e3ba1b018889c81315545ad89ef8ed28fc"
+}
