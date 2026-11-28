@@ -6,9 +6,25 @@
   font-display: swap;
 }
 
+/*
+ * 英字（A〜Z、a〜z）だけを、「ITO」のロゴと同じ書体・同じ太さ（Dancing Script の 600）で出すための書体。
+ * 書体の並びの先頭に置くと、英字だけがこれで出て、日本語・数字・記号は次の書体（Komorebi Gothic など）で出る。
+ * ファイルは Dancing Script を太さ 600 に固定して英字だけにした物（条件は public/fonts/ito-latin-OFL.txt）。
+ * 筆記体は同じ大きさの指定でも小さく見えるので、少し大きく出す（size-adjust）。
+ */
+@font-face {
+  font-family: 'ITO Latin';
+  src: url('/fonts/ito-latin-600.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0041-005A, U+0061-007A;
+  size-adjust: 118%;
+}
+
 /* デザインを入れるまでの最小限のスタイル（PC のブラウザ向け） */
 :root {
-  font: 16px/1.6 system-ui, sans-serif;
+  font: 16px/1.6 'ITO Latin', system-ui, sans-serif;
   color: #222;
   background: #fff;
 }
@@ -164,7 +180,43 @@ main.start {
   text-align: center;
 }
 
-/* 結果の画面（仮） */
+/*
+ * 結果（仮）。机の場面の上に重ねて、画面の中央に出す（夜の机が後ろに見える）。
+ * 文字とボタンが机の上で読めるように、手紙の紙と同じ絵の、控えめな台紙を敷く（夜の机に合わせて、少し暗く）。
+ * 中身（くつした・文・ボタン）の並びは変えていない。
+ */
+main.result {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  height: fit-content;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 2rem 1.75rem 2.25rem;
+  color: #3a2010;
+  animation: result-in 0.7s ease-out both;
+}
+
+main.result::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('/letter-bg-soft.png') center / 100% 100% no-repeat;
+  filter: brightness(0.9) saturate(0.8) drop-shadow(2px 6px 12px rgb(0 0 0 / 0.45));
+}
+
+@keyframes result-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main.result {
+    animation: none;
+  }
+}
+
 .result p {
   text-align: center;
 }
@@ -528,6 +580,28 @@ dialog.share::backdrop {
   user-select: none;
 }
 
+/*
+ * 動く背景の canvas。下の絵（object-fit: cover）とぴったり重なるように、
+ * 3:2 のまま画面を覆う大きさにして中央に置く（部品は canvas の縦横比が絵と同じである前提）。
+ * 読み込みが終わるまでは見せない（front/src/components/DeskBackground.tsx）。
+ * 中央に置くのに transform は使わない。使うと、大きさに端数が出る画面（例: 412×915、
+ * 画素比 2.625）で canvas だけが画素の境目に丸められ、下の絵と 0.3 画素ほどずれる。
+ */
+.start-amb {
+  /* 箱の大きさ。3:2 より細い画面では、絵の中央を横に詰めるので、deskLayout.ts が上書きする（WindowView.css） */
+  position: absolute;
+  left: calc(50% - var(--bg-w, max(100vw, 150dvh)) / 2);
+  top: calc(50% - var(--bg-h, max(100dvh, 66.6667vw)) / 2);
+  width: var(--bg-w, max(100vw, 150dvh));
+  height: var(--bg-h, max(100dvh, 66.6667vw));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.start-amb.is-ready {
+  opacity: 1;
+}
+
 /* SVGシーンの上に乗る中央コンテンツ */
 .start-center {
   position: relative;
@@ -674,14 +748,11 @@ dialog.share::backdrop {
   z-index: 2;
   box-sizing: border-box;
   /* 高さ基準。狭い画面では幅 90vw に収まる高さ（135vw）で止め、2:3 の比率を保つ。 */
-  height: min(78dvh, 650px, 135vw);
+  --h: min(78dvh, 650px, 135vw);
+  /* 紙の高さの 1%。書く面の寸法は、これに比例させる（紙が小さくても収まるように）。 */
+  --u: calc(var(--h) / 100);
+  height: var(--h);
   aspect-ratio: 2 / 3;
-  /* 上の余白を多めに取り、中身全体を少し下げる（ボタンの下の空きを詰める） */
-  padding: 4.2rem 2.4rem 2.2rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.4rem;
 
   /* 紙の外側は画像の透明部分をそのまま生かす（下地の色は敷かない）。
      中身で箱が伸びても、紙の四辺が切れないように箱いっぱいに伸ばす。 */
@@ -693,9 +764,166 @@ dialog.share::backdrop {
 }
 
 
+/*
+ * 紙の上の中身。最初の画面の中身と、書く画面の中身を同じ場所に重ねて置き、
+ * is-on が付いているほうだけを見せる（front/src/pages/LetterStage.tsx）。
+ * 切り替えは、先にいまの中身が消え、そのあと次の中身が浮かぶ。
+ */
+.letter-layer {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  /* 上の余白を多めに取り、中身全体を少し下げる（ボタンの下の空きを詰める） */
+  padding: 4.2rem 2.4rem 2.2rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
+
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
+}
+
+.letter-layer.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.7s ease 0.45s, visibility 0s linear 0.45s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-layer,
+  .letter-layer.is-on {
+    transition: none;
+  }
+}
+
+/* ── 書く画面の中身（紙がそのまま「と」を書く面になる） ── */
+.letter-layer--write {
+  padding: calc(var(--u) * 7.5) calc(var(--u) * 8.5) calc(var(--u) * 4);
+  justify-content: flex-start;
+  gap: 0;
+}
+
+/*
+ * 枠は塗らず、紙の地をそのまま見せる。書ける範囲は、インクの色の実線で囲む。
+ * 中心の十字の点線は、字の位置の目安（習字の手本の紙と同じ）。CSS の背景なので、
+ * 記録する「と」の画像には写らない。
+ */
+.letter-layer--write .writing-canvas {
+  background:
+    repeating-linear-gradient(to right, rgba(42, 24, 8, 0.3) 0 5px, transparent 5px 10px)
+      center / 100% 1px no-repeat,
+    repeating-linear-gradient(to bottom, rgba(42, 24, 8, 0.3) 0 5px, transparent 5px 10px)
+      center / 1px 100% no-repeat;
+  border: 1.5px solid #2a1808;
+  border-radius: 1px;
+  color: #2a1808; /* 線の色（インク） */
+}
+
+/* 枠の下の案内 */
+.write-guide {
+  flex: 0 0 auto;
+  margin-top: calc(var(--u) * 1.8);
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: max(12px, calc(var(--u) * 2.7));
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  color: #2a1808;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.write-sub {
+  display: flex;
+  gap: calc(var(--u) * 2);
+  margin-top: calc(var(--u) * 1.8);
+}
+
+.write-sub button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: calc(var(--u) * 6);
+  padding: 0;
+  font: inherit;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
+  font-size: max(12px, calc(var(--u) * 2.5));
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  color: #3a2010;
+  background: transparent;
+  border: 1px solid rgba(90, 55, 20, 0.5);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.write-sub button:hover:not(:disabled) {
+  background: rgba(90, 55, 20, 0.08);
+}
+
+.write-sub button:disabled,
+.write-confirm:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.start-form__btn.write-confirm {
+  flex: 0 0 auto;
+  height: calc(var(--u) * 7);
+  font-size: max(13px, calc(var(--u) * 2.8));
+  margin-top: calc(var(--u) * 1.6);
+}
+
+.letter-layer--write .message {
+  flex: 0 0 auto;
+  height: 3em;
+  margin-top: calc(var(--u) * 1);
+  font-size: max(11px, calc(var(--u) * 2));
+  color: #6b1f28;
+}
+
+.letter-layer--write .collection-link {
+  align-self: center;
+  padding: 0.25em 1.4em;
+  font-size: max(11px, calc(var(--u) * 2.1));
+  color: rgba(58, 32, 16, 0.8);
+  border-color: rgba(90, 55, 20, 0.4);
+}
+
+.letter-layer--write .collection-link:hover {
+  color: #7d2630;
+  border-color: #7d2630;
+}
+
+/* 待機中の画面（body の直下に出る。演出を飛ばしたときだけ）を出している間は、机の場面ごと隠す */
+body:has(> main.waiting) .start-scene {
+  display: none;
+}
+
+/*
+ * 結果を机の上に出している間は、机の上の紙を消しておく（front/src/pages/WritePage.tsx が body に印を付ける）。
+ * 印が外れると、2 秒かけてじわっと現れる（夜の机から昼の机へ戻る長さと同じ。WritePage.tsx の TO_DAY_MS）。
+ */
+.start-center {
+  transition: opacity 2s ease;
+}
+
+body.paper-away .start-center {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-center {
+    transition: none;
+  }
+}
+
 .start-letter__catch {
   margin: 0;
-  font-family: 'Komorebi Gothic', serif;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
   font-size: 1.15rem;
   color: #2a1808;
   line-height: 1.9;
@@ -731,7 +959,7 @@ dialog.share::backdrop {
 }
 
 .start-form__label {
-  font-family: 'Komorebi Gothic', serif;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
   font-size: 1.05rem;
   color: #3a2010;
 }
@@ -744,6 +972,8 @@ dialog.share::backdrop {
   border-bottom: 1.5px solid rgba(140, 90, 20, 0.45);
   padding: 0.45rem 0.5rem 0.5rem;
   font: inherit;
+  /* 打った名前も、紙の上のほかの字と同じ書体にする（指定しないと、ブラウザの標準の書体になる） */
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
   font-size: 1.3rem;
   color: #1a0e04;
   outline: none;
@@ -759,7 +989,7 @@ dialog.share::backdrop {
   width: 100%;
   height: 2.5rem;
   font: inherit;
-  font-family: 'Komorebi Gothic', serif;
+  font-family: 'ITO Latin', 'Komorebi Gothic', serif;
   font-size: 1.05rem;
   letter-spacing: 0.18em;
   text-indent: 0.18em;

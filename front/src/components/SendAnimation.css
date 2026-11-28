@@ -1,0 +1,640 @@
+/*
+ * 「確定」のあとの演出（front/src/components/SendAnimation.tsx）。
+ *
+ * 置き場所: 机の場面（.start-scene）の直下の .send-paper。紙（.start-letter）と同じ位置・同じ大きさの箱。
+ * 長さの単位 --u は紙の高さの 1%。紙の幅は 66.67u。位置は紙の左上から測る。
+ * 演出を出している間は、もとの紙の地と中身を隠し、ここの部品が代わりに紙を描く。
+ *
+ * 時間の割り振り（全体 5.6 秒 = --send-total。SendAnimation.tsx の TOTAL_MS と合わせる）。
+ * 部品ぜんたいの動き（位置・重なりの順・封蝋）は、どれも長さ 5.6 秒の 1 本の動きにして、% で時刻を決めている（1% = 0.056 秒）。
+ * 紙のしなり（手紙を畳む・運ぶ・差し入れる、蓋の開け閉め）と、高さに合わせて動く影は、同じ時刻で SendAnimation.tsx が動かす
+ * （paperTracks。台本は SCRIPT）。
+ *   0.15〜1.15 秒              上半分が下へ畳まれる（畳んだ手紙は、紙の下半分の場所に残る）
+ *   0.60〜1.90 秒（〜34%）     机の左の枠にかかった便箋の束の下から、封筒が机の上をすべって、手紙の上まで来る
+ *                              （この動きだけは SendAnimation.tsx が作る。位置が画面の大きさで決まるため）
+ *   1.95〜2.03 秒（34.8〜36.3%）少し曲がって着いた封筒を、まっすぐに直す
+ *   2.05〜2.55 秒（36.5〜45.5%）蓋を起こして、向こうへ倒して開く
+ *   2.65〜3.55 秒（47.5〜63.5%）手紙をつまみ上げ、封筒の上を通して奥へ。封筒は少し遅れて手前へ引かれる
+ *   3.65〜4.35 秒（65〜77.5%） 手紙を口から入れる
+ *   4.40〜4.85 秒（78.5〜86.5%）蓋を起こして倒し、最後に軽く押さえる
+ *   4.90〜5.55 秒（87.5〜99%） 封蝋が、じわっと広がって固まる
+ *
+ * 動きの考え方: 人の手でやったように見せる。「速く動き出して、着く前にゆるむ」、置いた物は少しずれてから直す、
+ * 動きと動きの間にひと呼吸おく。ただし、動きの途中で止めたり、細かく揺らしたりはしない（引っかかって見えるため）。
+ *
+ * 立体の見せ方: 陰影や光沢を描き込まない。(1) 影が高さを語る（置いた物は縁のすぐ下に濃く短く、持ち上げた物は
+ * 右下へ離れて淡く）、(2) 紙がしなる（手紙と蓋を帯に分けて、帯ごとに角度をずらす）、(3) 輪郭がやわらかい
+ * （封筒の辺はわずかに外へ張った弧、角は丸く、右下に細い側面がのぞく）、で見せる。
+ *
+ * 軽さのための決まり: 部品は 1 組だけ出す。机の絵と混ぜる重ね方（mix-blend-mode）や、動いている間に
+ * 描き直しが要る物（大きな箱への filter、ぼかしの変化）は使わない。動かすのは transform と opacity だけにする。
+ * 影は、あらかじめぼかした絵（.send-sh）を動かす。面の明るさは、暗い色の重ね（.send-shade）の濃さで変える。
+ */
+
+/* ---------------------------------------------------------------- 置き場所 */
+.send-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* 紙（.start-center > .start-letter）と同じ位置・大きさ。index.css の .start-letter と値を合わせること */
+.send-paper {
+  --h: min(78dvh, 650px, 135vw);
+  --u: calc(var(--h) / 100);
+  position: relative;
+  flex: 0 0 auto;
+  margin-top: 20px;
+  height: var(--h);
+  aspect-ratio: 2 / 3;
+}
+
+/* 演出の間、もとの紙と中身を隠す */
+.start-scene:has(.send-anim) .start-letter {
+  background-image: none;
+  filter: none;
+}
+
+.start-scene:has(.send-anim) .letter-layer--write > * {
+  visibility: hidden;
+}
+
+.send-anim {
+  --send-total: 5.6s;
+  --send-persp: calc(var(--u) * 230);
+  /* 封筒の胴の大きさと、置かれる位置。絵の縦横比は 909:604。
+     畳んだ手紙（66.67u × 50u）を 0.8 倍にすると、ちょうど収まる。 */
+  --env-w: calc(var(--u) * 64);
+  --env-h: calc(var(--u) * 42.5);
+  --env-x: calc(var(--u) * 1.33);
+  --env-y: calc(var(--u) * 5);
+  /* 手紙と場所を入れ替えるときに、封筒が手前へ下がる量 */
+  --env-drop: calc(var(--u) * 47);
+  /* 開いた蓋の、見かけの高さ。平らに寝た長さ（胴の 66%）より短くして、少し立っているように見せる */
+  --flap-h: calc(var(--u) * 17);
+  /* 机に落ちる影。紙の輪郭に沿って、縁のすぐ下は濃く短く、広い影は薄く */
+  --send-shadow: drop-shadow(calc(var(--u) * 0.15) calc(var(--u) * 0.35) calc(var(--u) * 0.3) rgba(30, 12, 2, 0.5))
+    drop-shadow(calc(var(--u) * 0.3) calc(var(--u) * 1) calc(var(--u) * 1.5) rgba(30, 12, 2, 0.22));
+  position: absolute;
+  inset: 0;
+}
+
+/* ---------------------------------------------------------------- 手紙 */
+/*
+ * 手紙は、奥行きのある箱（.send-l3d）の中で、折り目に平行な帯をつないで作る（上半分 4 本、下半分 4 本）。
+ * 帯ごとに角度をずらすと、紙がしなって見える。角度・面の暗さ・影は SendAnimation.tsx の paperTracks が動かす。
+ * 机への影は、紙に filter を掛けずに、あらかじめぼかした絵（.send-sh）を、紙の高さに合わせて動かす。
+ */
+.send-letter {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  transform-origin: 50% 75%;   /* 畳んだ手紙（下半分）の中心 */
+  will-change: transform;
+  animation: send-letter-move var(--send-total) linear forwards;
+}
+
+/* 遠近の箱。消える点は折り目の中央 */
+.send-l3d {
+  position: absolute;
+  inset: 0;
+  perspective: var(--send-persp);
+  perspective-origin: 50% 50%;
+}
+
+/* 折り目の線（高さ 0 の箱）。ここを持ち上げて傾けると、手紙ぜんたいが浮く */
+.send-lift,
+.send-over {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 0;
+  transform-style: preserve-3d;
+}
+
+/* 上半分の付け根。紙 1 枚ぶんだけ下半分から浮かせ、畳むときにわずかに斜めにずらす */
+.send-over {
+  top: 0;
+}
+
+/* 帯。折り目の側の辺を軸に回す。次の帯は、先の辺につなぐ */
+.send-band {
+  --band-h: calc(var(--u) * 50 / 4);
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--band-h);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.send-band--bottom {
+  top: 0;
+  transform-origin: 50% 0;
+}
+
+.send-band--bottom .send-band--bottom {
+  top: 100%;
+}
+
+.send-band--top {
+  bottom: 0;
+  transform-origin: 50% 100%;
+}
+
+.send-band--top .send-band--top {
+  bottom: 100%;
+}
+
+/* 帯の面。帯より上下に少しだけ広げて、帯の継ぎ目に隙間の線が出ないようにする */
+.send-face {
+  --lap: 0.6px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--lap) * -1);
+  bottom: calc(var(--lap) * -1);
+  overflow: hidden;
+  isolation: isolate;
+  backface-visibility: hidden;
+}
+
+/* 紙の裏（畳むと見える。何も書いていない）。表と背中合わせに置く。中身は上下を返して、表と同じ輪郭にする */
+.send-face--back {
+  transform: rotateX(180deg);
+}
+
+.send-flip {
+  position: absolute;
+  inset: 0;
+  transform: scaleY(-1);
+}
+
+/* 紙 1 枚ぶんの絵。帯の面の中で、その帯の範囲が出るように置く（--i は、折り目の側から数えた帯の番号） */
+.send-sheet {
+  position: absolute;
+  left: 0;
+  top: var(--sheet-top);
+  width: 100%;
+  height: calc(var(--u) * 100);
+  background: url('/letter-bg-soft.png') center / 100% 100% no-repeat;
+}
+
+.send-band--bottom > .send-face {
+  --sheet-top: calc(var(--u) * (-50 - var(--i) * 50 / 4) + var(--lap));
+}
+
+.send-band--top > .send-face {
+  --sheet-top: calc(var(--u) * (-50 + (var(--i) + 1) * 50 / 4) + var(--lap));
+}
+
+/* 書いた「と」。書く画面の枠と同じ位置・大きさ（左右 8.5u、上 7.5u）。白地は乗算で消える */
+.send-sheet img {
+  position: absolute;
+  left: 12.75%;
+  top: 7.5%;
+  width: 74.5%;
+  mix-blend-mode: multiply;
+}
+
+/* 面を暗くする重ね（面と同じ大きさ。紙・蓋の絵の形に切る）。濃さだけを動かす */
+.send-shade {
+  position: absolute;
+  inset: 0;
+  background: rgb(58, 34, 10);
+  opacity: 0;
+  will-change: opacity;
+}
+
+.send-sheet ~ .send-shade {
+  -webkit-mask: url('/letter-bg-soft.png') 0 var(--sheet-top) / 100% calc(var(--u) * 100) no-repeat;
+  mask: url('/letter-bg-soft.png') 0 var(--sheet-top) / 100% calc(var(--u) * 100) no-repeat;
+}
+
+/* ---------------------------------------------------------------- 影（あらかじめぼかした絵） */
+/*
+ * 外の箱がぼかし、中の i が形（紙や蓋の絵で切り抜く）。ぼかしは動かさない。外の箱の transform と opacity だけを動かす。
+ * 置いた物は、縁のすぐ下に濃く短い影（tight）と、まわりの淡い影（soft）。持ち上げると、影は右下へ離れて、
+ * 広く淡い影（far）に代わる。
+ */
+.send-sh {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.send-sh > i {
+  position: absolute;
+  inset: 0;
+  background: rgb(30, 12, 2);
+}
+
+/* 手紙の影。下半分（畳んだ手紙）の箱と、上半分の箱。変形の原点は、折り目の辺 */
+.send-sh--tight,
+.send-sh--soft,
+.send-sh--far {
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 50%;
+  transform-origin: 0 0;
+}
+
+.send-sh--top-tight,
+.send-sh--top-soft {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 50%;
+  transform-origin: 0 100%;
+}
+
+.send-sh--tight > i,
+.send-sh--soft > i,
+.send-sh--far > i {
+  -webkit-mask: url('/letter-bg-soft.png') center bottom / 100% 200% no-repeat;
+  mask: url('/letter-bg-soft.png') center bottom / 100% 200% no-repeat;
+}
+
+.send-sh--top-tight > i,
+.send-sh--top-soft > i {
+  -webkit-mask: url('/letter-bg-soft.png') center top / 100% 200% no-repeat;
+  mask: url('/letter-bg-soft.png') center top / 100% 200% no-repeat;
+}
+
+.send-sh--tight,
+.send-sh--top-tight {
+  filter: blur(calc(var(--u) * 0.3));
+}
+
+.send-sh--soft,
+.send-sh--top-soft {
+  filter: blur(calc(var(--u) * 1.3));
+}
+
+.send-sh--far {
+  filter: blur(calc(var(--u) * 2.4));
+}
+
+/*
+ * 畳んだ手紙の動き。位置は、畳んだ手紙の中心（33.3u, 75u）からのずれ。
+ *   47.5〜50%  つまみ上げる（少し浮いて、わずかに傾く）
+ *   50〜63.5%  封筒の上（いちばん手前）を通って、紙の上半分の場所へ。口に合わせて止まる
+ *   64%        手紙が口より上に出きったところで、重なりの順を「胴 < 手紙 < 手前の面」に入れ替える
+ *              （この時、手紙は封筒の手前の面と重なっていないので、入れ替えは見えない）
+ *   65〜77.5%  口の真上から、ひと息に封筒の中へ下ろす。手前の面に隠れていく
+ */
+@keyframes send-letter-move {
+  0%, 47.5% { z-index: 17; transform: translate(0, 0) rotate(0deg) scale(1); animation-timing-function: cubic-bezier(0.3, 0.6, 0.4, 1); }
+  50% { z-index: 17; transform: translate(calc(var(--u) * 0.6), calc(var(--u) * -1.6)) rotate(-1.4deg) scale(1.03); animation-timing-function: cubic-bezier(0.45, 0, 0.6, 0.75); }
+  56.5% { z-index: 17; transform: translate(calc(var(--u) * 7), calc(var(--u) * -25)) rotate(3.2deg) scale(0.96); animation-timing-function: cubic-bezier(0.25, 0.5, 0.3, 1); }
+  63.5% { z-index: 17; transform: translate(0, calc(var(--u) * -47)) rotate(0deg) scale(0.8); }
+  64% { z-index: 12; }
+  65% { z-index: 12; transform: translate(0, calc(var(--u) * -47)) rotate(0deg) scale(0.8); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
+  77.5%, 100% { z-index: 12; transform: translate(0, calc(var(--u) * -1.5)) rotate(0deg) scale(0.8); }
+}
+
+/* ---------------------------------------------------------------- 封筒 */
+.send-env {
+  position: absolute;
+  left: var(--env-x);
+  top: var(--env-y);
+  width: var(--env-w);
+  height: var(--env-h);
+  opacity: 0;
+  will-change: transform;
+  animation: send-env-move var(--send-total) linear forwards;
+}
+
+/*
+ * 右下の縁にのぞく、細い側面（封筒の厚み）。胴より少し大きい箱（絵の余白 12/720 ぶん）で、胴の下に敷く。
+ * 辺の中ほどで太く、角へ向かって細くなる。空の間は半分ほど引っこめておき、手紙が入ると出てくる。
+ */
+.send-env--side {
+  --side-pad: calc(var(--u) * 1.0667);
+  left: calc(var(--env-x) - var(--side-pad));
+  top: calc(var(--env-y) - var(--side-pad));
+  width: calc(var(--env-w) + var(--side-pad) * 2);
+  height: calc(var(--env-h) + var(--side-pad) * 2);
+  z-index: 11;
+}
+
+.send-env--side img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+  animation: send-side var(--send-total) linear forwards;
+}
+
+@keyframes send-side {
+  0%, 67% { transform: translate(calc(var(--u) * -0.3), calc(var(--u) * -0.34)); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  78%, 100% { transform: translate(0, 0); }
+}
+
+/* 重なりの順: 側面 < 胴 < 手紙 < 手前の面 < 蓋（閉じている間）< 封蝋。開いた蓋は、胴と同じ高さ（手紙より後ろ） */
+.send-env--body {
+  z-index: 11;
+  filter: var(--send-shadow);
+}
+
+/* 手前の面の縁が、口の中の手紙へ落とす細い影 */
+.send-env--front {
+  z-index: 13;
+  filter: drop-shadow(0 calc(var(--u) * 0.12) calc(var(--u) * 0.25) rgba(40, 20, 5, 0.35));
+}
+
+/*
+ * 封筒の動き。
+ *   〜34%      まだ出さない（束の下からすべってくる間は、下の .send-out の封筒が見えている）
+ *   34%        着いた所（少し曲がって、少しずれている）で、入れ替わって現れる
+ *   34.8〜36.3% ひと呼吸おいて、まっすぐに直す
+ *   48.5〜64%  手紙に少し遅れて、手前へ引かれる。着く前にゆるむ
+ * 34% の位置と傾きは、SendAnimation.tsx の PLACED.landDx / landDy と OUT.endDeg に合わせてある。
+ */
+@keyframes send-env-move {
+  0%, 33.9% { opacity: 0; transform: translate(calc(var(--u) * 1.8), calc(var(--u) * -0.9)) rotate(-3.2deg); }
+  34%, 34.8% { opacity: 1; transform: translate(calc(var(--u) * 1.8), calc(var(--u) * -0.9)) rotate(-3.2deg); animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1); }
+  36.3%, 48.5% { opacity: 1; transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1); }
+  64%, 100% { opacity: 1; transform: translate(0, var(--env-drop)) rotate(0deg); }
+}
+
+/*
+ * 蓋の箱。胴の上の辺（付け根）の上に置く。閉じている間は手前の面より前、開いている間は手紙より後ろ。
+ * 封筒の部品は箱の大きさが違うので、回す・縮める中心を、どれも胴の中心にそろえる（そろえないと、部品がばらける）。
+ */
+.send-env--flapbox {
+  top: calc(var(--env-y) - var(--flap-h) + var(--u) * 0.3);
+  height: var(--flap-h);
+  z-index: 15;
+  transform-origin: 50% calc(var(--flap-h) - var(--u) * 0.3 + var(--env-h) / 2);
+  animation:
+    send-env-move var(--send-total) linear forwards,
+    send-flap-z var(--send-total) linear forwards;
+}
+
+/*
+ * 開け閉めの間だけ見せる蓋。付け根（胴の上の辺）から下へ、長さ 28.6u の帯を 4 本つないで作る（.send-fband）。
+ * 帯ごとに角度をずらすので、硬い板ではなく、紙がしなりながら起きる（角度は SendAnimation.tsx の paperTracks）。
+ * 帯が全部寝ている（角度 0）と、閉じた蓋の絵（下の .send-closed-flap）とぴったり同じ絵になるので、
+ * 入れ替えの瞬間に形も明るさも跳ねない。
+ * 外側の面（閉じたときに見える）は、閉じた蓋の絵。内側の面（開くと見える）は、開いた蓋の絵（env_flap.png）を
+ * 蓋の長さに伸ばした物。開ききっても寝かせず、少し立てたままにするので、上から見ると短く見える。
+ */
+.send-flap3d {
+  position: absolute;
+  left: 0;
+  top: calc(var(--flap-h) - var(--u) * 0.3);   /* 胴の上の辺 */
+  width: 100%;
+  height: 0;
+  perspective: var(--send-persp);
+  perspective-origin: 50% 0;
+  animation: send-flap-on var(--send-total) linear forwards;
+}
+
+.send-fband {
+  --fband-h: calc(var(--u) * 28.6 / 4);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--fband-h);
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.send-fband .send-fband {
+  top: 100%;
+}
+
+/* 帯の面。上下に少しだけ広げて、継ぎ目に隙間の線が出ないようにする */
+.send-fface {
+  --lap: 0.6px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--lap) * -1);
+  bottom: calc(var(--lap) * -1);
+  background: var(--img) 0 var(--pos) / var(--size) no-repeat;
+  backface-visibility: hidden;
+}
+
+.send-fface--out {
+  --img: url('/send/env_flap_closed_soft.png');
+  --size: var(--env-w) var(--env-h);
+  --pos: calc(var(--fband-h) * var(--i) * -1 + var(--lap));
+}
+
+/* 内側の面は、外側の面と背中合わせ。開いた蓋の絵は先が上なので、付け根の帯に絵のいちばん下の 1/4 が来る */
+.send-fface--in {
+  --img: url('/send/env_flap.png');
+  --size: var(--env-w) calc(var(--fband-h) * 4);
+  --pos: calc(var(--fband-h) * (var(--i) - 3) + var(--lap));
+  transform: rotateX(180deg);
+}
+
+.send-fface > .send-shade {
+  -webkit-mask: var(--img) 0 var(--pos) / var(--size) no-repeat;
+  mask: var(--img) 0 var(--pos) / var(--size) no-repeat;
+}
+
+/* 蓋が動いている間（36.5〜85%）だけ見せる。そのほかは、閉じた蓋の絵に任せる */
+@keyframes send-flap-on {
+  0%, 36.4% { opacity: 0; }
+  36.5%, 85% { opacity: 1; }
+  85.1%, 100% { opacity: 0; }
+}
+
+/*
+ * 蓋の重なりの順。封筒の上にかぶさっている間は手前の面より前、向こうへ倒れたら手紙より後ろ。
+ * 入れ替えは、蓋が付け根より上（机の上）に出きってから・戻ってくる前にするので、見えない。
+ */
+@keyframes send-flap-z {
+  0%, 42.5% { z-index: 15; }
+  42.6%, 78.4% { z-index: 11; }
+  78.5%, 100% { z-index: 15; }
+}
+
+/* 蓋の影。形は閉じた蓋の絵。付け根の辺を原点に、蓋の先の高さに合わせて伸び縮みし、右へ流れる */
+.send-sh--flap-env,
+.send-sh--flap-desk {
+  left: 0;
+  width: var(--env-w);
+  height: var(--env-h);
+  transform-origin: 0 0;
+  filter: blur(calc(var(--u) * 0.6));
+}
+
+.send-sh--flap-env {
+  top: 0;
+}
+
+.send-sh--flap-desk {
+  top: calc(var(--flap-h) - var(--u) * 0.3);
+  filter: blur(calc(var(--u) * 1));
+}
+
+.send-sh--flap-env > i,
+.send-sh--flap-desk > i {
+  -webkit-mask: url('/send/env_flap_closed_soft.png') 0 0 / 100% 100% no-repeat;
+  mask: url('/send/env_flap_closed_soft.png') 0 0 / 100% 100% no-repeat;
+}
+
+/*
+ * 閉じた蓋の絵（縁の明るい線と暗い線、紙の厚み入り）と、蓋が胴へ落とす細い影。胴と同じ箱に重ねる。
+ * 蓋が動いている間（36.5〜85%）は、蓋の絵を消して、上の帯の蓋に任せる。
+ * 細い影は、蓋が浮くのに合わせて消える（SendAnimation.tsx の paperTracks）。
+ */
+.send-env--closed {
+  z-index: 14;
+}
+
+.send-env--closed img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.send-closed-flap {
+  animation: send-closed var(--send-total) linear forwards;
+}
+
+@keyframes send-closed {
+  0%, 36.4% { opacity: 1; }
+  36.5%, 85% { opacity: 0; }
+  85.1%, 100% { opacity: 1; }
+}
+
+/* ---------------------------------------------------------------- 束の下からすべってくる封筒 */
+/*
+ * 机の絵と同じ位置・同じ大きさの入れ物（index.css の .start-amb と同じ式）。長さの単位 --b は机の絵の 1 画素。
+ * 便箋のいちばん上の 1 枚（絵の x=0〜220、y=0〜347）の範囲だけ、中の封筒を描かない。
+ * 多角形は絵の座標を % にした物: (220,0) (1536,0) (1536,1024) (0,1024) (0,347) (220,347)。
+ * 箱の大きさ（--bg-w / --bg-h）と、便箋の右の縁（--sheet-right。既定は 220 / 1536）は、細い画面で絵の中央を
+ * 詰めたときに変わる（deskLayout.ts が .start-scene に渡す。既定の値は WindowView.css）。
+ */
+.send-out {
+  position: fixed;
+  left: calc(50% - var(--bg-w) / 2);
+  top: calc(50% - var(--bg-h) / 2);
+  width: var(--bg-w);
+  height: var(--bg-h);
+  z-index: 11;
+  clip-path: polygon(var(--sheet-right) 0, 100% 0, 100% 100%, 0 100%, 0 33.887%, var(--sheet-right) 33.887%);
+}
+
+/*
+ * 封筒。大きさは、紙の上に置いたときと同じ（--env-w × --env-h）。位置・傾き・大きさの比は、
+ * SendAnimation.tsx が作ったコマで動かす（transform）。机の上をすべるだけなので、影は置いた物と同じ小ささ。
+ */
+.send-out-env {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--env-w);
+  height: var(--env-h);
+  filter: var(--send-shadow);
+  will-change: transform;
+}
+
+/* 着いたら（34%）、切らない封筒に入れ替わるので、こちらは消す */
+.send-out-hide {
+  position: absolute;
+  inset: 0;
+  animation: send-out-hide var(--send-total) linear forwards;
+}
+
+@keyframes send-out-hide {
+  0%, 33.9% { opacity: 1; }
+  34%, 100% { opacity: 0; }
+}
+
+.send-out-body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 右下の縁にのぞく側面（.send-env--side と同じ絵・同じ位置。空の封筒なので、半分ほど引っこめてある） */
+.send-out-side {
+  position: absolute;
+  left: calc(var(--u) * -1.0667);
+  top: calc(var(--u) * -1.0667);
+  width: calc(100% + var(--u) * 2.1333);
+  height: calc(100% + var(--u) * 2.1333);
+  transform: translate(calc(var(--u) * -0.3), calc(var(--u) * -0.34));
+}
+
+/* 便箋の縁が、下から出てくる封筒へ落とす細い影。封筒が縁をまたいでいる間だけ出す（出し入れは SendAnimation.tsx） */
+.send-out-edge {
+  position: absolute;
+  left: var(--sheet-right);
+  top: calc(var(--b) * 150);
+  width: calc(var(--b) * 17);
+  height: calc(var(--b) * 197);
+  background: linear-gradient(to right, rgba(40, 20, 5, 0.32), rgba(40, 20, 5, 0));
+  opacity: 0;
+  z-index: 1;
+}
+
+/* ---------------------------------------------------------------- 封蝋 */
+/* 閉じた蓋の先（付け根から 28u 下）に少しかかる所に重ねる。大きさは、机の絵の封筒と封蝋の比に合わせる */
+.send-env--sealbox {
+  --seal: calc(var(--u) * 13.5);
+  left: calc(var(--env-x) + var(--env-w) / 2 - var(--seal) / 2);
+  top: calc(var(--env-y) + var(--u) * 26 - var(--seal) / 2);
+  width: var(--seal);
+  height: var(--seal);
+  z-index: 16;
+  opacity: 1;
+  transform-origin: 50% calc(50% - var(--u) * 4.75);
+}
+
+/*
+ * 蝋が封筒へ落とす小さな影（蝋の形に切って、あらかじめぼかしてある）。蝋が広がるのと一緒に出て、
+ * 蝋が盛り上がるぶんだけ、右下へわずかに離れる。動かすのは transform と opacity だけ。
+ */
+.send-sh--seal {
+  inset: 0;
+  filter: blur(calc(var(--u) * 0.32));
+  animation: send-seal-shadow var(--send-total) linear forwards;
+}
+
+.send-sh--seal > i {
+  background: rgb(40, 10, 5);
+  -webkit-mask: url('/send/seal.png') center / contain no-repeat;
+  mask: url('/send/seal.png') center / contain no-repeat;
+}
+
+@keyframes send-seal-shadow {
+  0%, 87.5% { opacity: 0; transform: translate(0, 0) scale(0.5); animation-timing-function: cubic-bezier(0.15, 0.6, 0.3, 1); }
+  92% { opacity: 0.3; transform: translate(calc(var(--u) * 0.08), calc(var(--u) * 0.16)) scale(0.88); animation-timing-function: cubic-bezier(0.2, 0.4, 0.4, 1); }
+  99%, 100% { opacity: 0.55; transform: translate(calc(var(--u) * 0.16), calc(var(--u) * 0.32)) scale(1); }
+}
+
+.send-env-seal {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  animation: send-seal var(--send-total) linear forwards;
+}
+
+/*
+ * 封蝋は、押し付けるのではなく、じわっと出す: 小さく淡い蝋が、ゆっくり広がりながら濃くなって固まる。
+ * 動き出しがいちばん速く、あとはずっとゆるむ。
+ */
+@keyframes send-seal {
+  0%, 87.5% { opacity: 0; transform: scale(0.5); animation-timing-function: cubic-bezier(0.15, 0.6, 0.3, 1); }
+  92% { opacity: 0.8; transform: scale(0.88); animation-timing-function: cubic-bezier(0.2, 0.4, 0.4, 1); }
+  99%, 100% { opacity: 1; transform: scale(1); }
+}
