@@ -113,3 +113,46 @@ def test_r2_keys_from_api_token(monkeypatch):
     keys = fetch_labels_r2.keys_from_token("secret-token")
     assert keys == {"R2_ACCESS_KEY_ID": "abc123",
                     "R2_SECRET_ACCESS_KEY": hashlib.sha256(b"secret-token").hexdigest()}
+
+
+def test_strong_thresholds_take_top_share_per_class():
+    from ito_ml import thresholds
+
+    rng = np.random.default_rng(0)
+    probs = rng.dirichlet([1, 1, 1, 1], size=4000)
+    found, stats = thresholds.strong_thresholds(probs, ["a", "b", "c", "d"], quantile=0.97, min_count=20)
+    assert set(found) == {"a", "b", "c", "d"}
+    assert 0.02 < stats["strong_rate"] < 0.04  # 3% 前後がレア
+    # 件数が足りない印象は決めない。前の境目は残る
+    few, _ = thresholds.strong_thresholds(probs[:30], ["a", "b", "c", "d"], min_count=20)
+    assert few == {}
+    meta = thresholds.merge({"strong_thresholds": {"a": 0.5, "b": 0.6}}, {"a": 0.7}, {"n": 1}, 0.97, "test")
+    assert meta["strong_thresholds"] == {"a": 0.7, "b": 0.6} and meta["strong_history"][-1]["source"] == "test"
+
+
+def test_recalibrate_from_judgments(tmp_path, monkeypatch):
+    import json as _json
+
+    import recalibrate_from_judgments as tool
+
+    meta = {"classes": ["kawaii", "kakkoii"], "backbone": "resnet18", "created_at": "2026-11-29T00:00:00",
+            "strong_thresholds": {"kawaii": 0.9, "kakkoii": 0.9}, "strong_quantile": 0.9}
+    meta_path = tmp_path / "impression.json"
+    meta_path.write_text(_json.dumps(meta), encoding="utf-8")
+    folder = tmp_path / "judgments"
+    folder.mkdir()
+    rng = np.random.default_rng(1)
+    for i in range(100):
+        p = float(rng.uniform(0.5, 0.8))
+        probs = {"kawaii": p, "kakkoii": 1 - p}
+        model = "resnet18@2026-11-29T00:00:00" if i < 90 else "old@model"  # 10 件は前のモデル
+        rec = {"impression": {"source": "model", "probs": probs, "model": model, "strong": False}}
+        (folder / f"{i}.json").write_text(_json.dumps(rec), encoding="utf-8")
+    (folder / "x.json").write_text(_json.dumps({"impression": {"source": "algorithm", "probs": None}}))
+    monkeypatch.setattr(sys, "argv", ["tool", "--model", str(meta_path), "--local", str(folder)])
+    tool.main()
+    out = _json.loads(meta_path.read_text(encoding="utf-8"))
+    assert 0.5 < out["strong_thresholds"]["kawaii"] < 0.8          # 本番の確率から決め直した
+    assert out["strong_thresholds"]["kakkoii"] == 0.9              # kakkoii と答えた記録は無い → 前のまま
+    assert out["strong_calibration"]["n"] == 90                    # 前のモデルの記録は使わない
+    assert "judgments" in out["strong_history"][-1]["source"]

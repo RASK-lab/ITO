@@ -197,8 +197,9 @@ python ml/tools/train.py predict ml/runs/<日時>-fit-dinov2_s/model.onnx 画像
 出し、くつしたの列（綺麗さ × 印象）と、「とても強い印象」のレアを決める（[back/src/judge/README.md](../back/src/judge/README.md)）。
 前処理の正本は `back/src/judge/impression/preprocess.py`（`ito_ml/preprocess.py` はそれを読み込む）なので、学習と本番で必ず同じになる。
 
-- 「とても強い印象」の境目: `fit` の最後（または `train.py calibrate <model.onnx>`）で、学習データの確率の上位 3% に入る値を
-  印象ごとに `model.json` の `strong_thresholds` に書く（`--quantile` で変えられる）。
+- 「とても強い印象」の境目: `fit` の最後（または `train.py calibrate <model.onnx>`）で、学習に使っていない val ＋ test の
+  確率の上位 3% に入る値を、印象ごとに `model.json` の `strong_thresholds` に書く（`--quantile` で変えられる。`ito_ml/thresholds.py`）。
+  リリース後は、本番の判定の記録で決め直す（`tools/recalibrate_from_judgments.py`。[TRAINING.md](TRAINING.md) の 9）。
 - 本番に入れる: `model.onnx` と `model.json` を `back/src/resources/models/impression.onnx`・`impression.json` に置く。
 
 手元で試すとき（`ito_ml/infer.py`。中身は本番と同じ）:

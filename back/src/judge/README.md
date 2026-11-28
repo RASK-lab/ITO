@@ -99,14 +99,31 @@ result.record()   # 記録に残す判定の中身（/api/drawings が judgments
 | `very_slow` | 60 秒以上 | RARE-07 |
 | `very_small` | 字がキャンバスの 5% 未満 | RARE-08 |
 | `very_large` | 字がキャンバスの 95% 以上 | RARE-09 |
-| `strong_impression` | **印象の確率が、その印象の境目以上**（学習データの上位 3%） | 可愛い APEX-02、かっこいい APEX-01、丁寧 APEX-05、個性的 APEX-04（ふだん出ない列の激レア） |
+| `strong_impression` | **印象の確率が、その印象の境目以上**（その印象の上位 3%。下の「とても強い印象の境目」） | 可愛い APEX-02、かっこいい APEX-01、丁寧 APEX-05、個性的 APEX-04（ふだん出ない列の激レア） |
 | `balanced` | どの印象の軸にも偏らない | RARE-10 |
 
 しきい値は、台帳のくつしたの説明（「0.5秒未満」「60秒以上」「5%にも満たない」）に合わせた。
 
+## とても強い印象の境目（レアの閾値）
+
+境目は「どのくらいの頻度でレアを出すか」を決める設定値（正解のラベルは無い）。印象ごとに、その印象と
+答えた画像の「いちばん高い確率」の上位 3% に入る値にする（`ml/ito_ml/thresholds.py`）。
+値は `back/src/resources/models/impression.json` の `strong_thresholds`。バックエンドは起動時に読む。
+
+| いつ | 何の確率で決めるか | コマンド |
+|---|---|---|
+| リリース前 | 学習に使っていない画像（val ＋ test。フォントとくずし字） | `train.py fit` の最後、または `train.py calibrate <model.onnx>` |
+| **リリース後（くり返す）** | **本番の判定の記録**（R2 の `judgments/` の `impression.probs`。アプリの手書きそのもの） | `python ml/tools/recalibrate_from_judgments.py` |
+
+- リリース前の値は、手書きとは見た目の違うデータで決めたもの。本番でレアが出すぎる・出なさすぎることがあるので、
+  記録がたまったら決め直す（数十件ずつでもよい。印象ごとに 20 件に満たない印象は前の値のまま）。
+- 決め直しは、モデルを学習し直さない。`impression.json` の数字が変わるだけなので、コミットしてデプロイすれば効く。
+- `--dry-run` で、書かずに値を確かめられる。`--quantile 0.95` で上位 5% にできる。経過は `strong_history` に残る。
+- いま置いてあるモデルで判定した記録だけを使う（モデルを差し替えたら、そのモデルの記録がたまるまで前の値）。
+
 ## 印象のモデルを差し替える
 
-1. 学習用の PC で `python ml/tools/train.py fit ...`（「とても強い印象」の境目も `model.json` に書く。前に作ったモデルなら `train.py calibrate <model.onnx>`）
+1. 学習用の PC で `python ml/tools/train.py fit ...`（「とても強い印象」の境目も val ＋ test で決めて `model.json` に書く。前に作ったモデルなら `train.py calibrate <model.onnx>`）
 2. できた `model.onnx` と `model.json` を、`back/src/resources/models/impression.onnx` と `impression.json` に置く（名前をそろえる）
 3. `python -m pytest src/tests` のあと、コミットしてデプロイ
 

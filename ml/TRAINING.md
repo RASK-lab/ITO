@@ -143,12 +143,25 @@ python ml/tools/train.py predict ml/runs/<日時>-fit-<モデル>/model.onnx 画
    ```bash
    python ml/tools/train.py calibrate ml/runs/<日時>-fit-<モデル>/model.onnx
    ```
-   「とても強い印象の境目（上位 3%）: {...}」と出て、`model.json` に `strong_thresholds` が入る。
+   「とても強い印象の境目（上位 3%）: {...}（学習に使っていない ○○ 枚のうち 3.0% が当てはまる）」と出て、
+   `model.json` に `strong_thresholds` が入る。学習に使っていない val ＋ test の画像で決める。
 2. `model.onnx` と `model.json` を、開発用の PC のリポジトリの `back/src/resources/models/` に、
    **`impression.onnx` と `impression.json`** という名前で置く（USB やクラウドのドライブで運ぶ）。
 3. バックエンドのテスト（`back/` で `python -m pytest src/tests`）のあと、コミットしてデプロイ。
 
 くわしくは [back/src/judge/README.md](../back/src/judge/README.md) の「印象のモデルを差し替える」。
+
+## 9. リリース後: レアの閾値を本番の手書きで決め直す（くり返す）
+
+本番の確定のたびに、R2 の `judgments/` に印象の確率が残る。それを使って、「とても強い印象」の境目を決め直す
+（モデルは学習し直さない）。リポジトリ（`impression.json` がある PC）と、`ml/r2.env` がある PC で:
+
+```bash
+python ml/tools/recalibrate_from_judgments.py --dry-run   # 値を見るだけ
+python ml/tools/recalibrate_from_judgments.py             # back/src/resources/models/impression.json に書く
+```
+
+書いたら、コミットしてデプロイする。記録がたまるたびに、くり返してよい。
 
 ## うまくいかないとき
 

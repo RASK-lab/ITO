@@ -52,7 +52,7 @@ import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 from torch.utils.data import DataLoader, WeightedRandomSampler  # noqa: E402
 
-from ito_ml import balance, metrics  # noqa: E402
+from ito_ml import balance, metrics, thresholds  # noqa: E402
 from ito_ml.augment import Augment  # noqa: E402
 from ito_ml.dataset import ImageSet, load_rows  # noqa: E402
 from ito_ml.manifest import DATA_DIR  # noqa: E402
@@ -61,9 +61,11 @@ from ito_ml.preprocess import IMAGE_SIZE, PREPROCESS_VERSION  # noqa: E402
 
 RUNS = ML / "runs"
 FOLDS = 5
-# 「とても強い印象」の境目: 学習データで、その印象と答えた画像のうち、確率が上位 3% に入る値
-STRONG_QUANTILE = 0.97
-STRONG_MIN_COUNT = 20
+# 「とても強い印象」の境目（ito_ml/thresholds.py）: その印象と答えた画像のうち、確率が上位 3% に入る値。
+# リリース前は、学習に使っていない val ＋ test で決める。リリース後は本番の記録で決め直す
+# （tools/recalibrate_from_judgments.py）
+STRONG_QUANTILE = thresholds.QUANTILE
+STRONG_MIN_COUNT = thresholds.MIN_COUNT
 
 
 # ---------- 共通 ----------
@@ -357,9 +359,10 @@ def cmd_fit(args) -> None:
     torch.save({"state_dict": model.state_dict(), "meta": meta, "info": info}, out / "model.pt")
     export_onnx(model.cpu().eval(), meta, out, (val or test or train)[:64], args)
     # 「とても強い印象」の境目（本番でレアのくつしたを出すのに使う）
+    held = heldout_rows(rows, {r["id"] for r in train})
     for name in ("model.onnx", "model.int8.onnx"):
         if (out / name).exists():
-            meta |= calibrate_strong(out / name, rows, args.quantile)
+            meta |= calibrate_strong(out / name, held, args.quantile)
     write_report(out, f"学習の結果（{args.backbone}）",
                  {"偏り（train）": balance.describe(labels, sources, classes),
                   **{name: metrics.format_report(rep, classes) for name, rep in reports.items()},
@@ -496,15 +499,14 @@ def export_onnx(model, meta: dict, out: Path, check_rows: list[dict], args) -> N
 
 
 def calibrate_strong(onnx_path: Path, rows: list[dict], quantile: float, batch: int = 64) -> dict:
-    """「とても強い印象」の境目を、学習データでの確率の分布から決めて、隣の .json に書く。
-
-    印象ごとに、その印象と答えた画像の「いちばん高い確率」の上位 (1 - quantile) に入る値を境目にする。
-    その印象と答えた画像が STRONG_MIN_COUNT 枚より少なければ、境目は書かない（本番の既定値を使う）。
-    """
+    """「とても強い印象」の境目を、rows（学習に使っていない画像）での確率の分布から決めて、隣の .json に書く。"""
     from PIL import Image
 
     from ito_ml.infer import ImpressionModel, softmax
 
+    if not rows:
+        print("境目を決める画像がありません（val・test が空）。境目は書きません")
+        return {}
     model = ImpressionModel(onnx_path)
     name = model.session.get_inputs()[0].name
     temperature = float(model.meta.get("temperature", 1.0))
@@ -514,28 +516,29 @@ def calibrate_strong(onnx_path: Path, rows: list[dict], quantile: float, batch: 
         x = np.stack([np.asarray(Image.open(r["path"]).convert("L"), dtype=np.float32) / 255.0
                       for r in rows[i:i + batch]])[:, None]
         probs.append(softmax(model.session.run(None, {name: x})[0], temperature))
-    p = np.concatenate(probs)
-    pred, top = p.argmax(1), p.max(1)
-    thresholds, counts = {}, {}
-    for k, c in enumerate(model.classes):
-        values = top[pred == k]
-        counts[c] = int(len(values))
-        if len(values) >= STRONG_MIN_COUNT:
-            thresholds[c] = round(float(np.quantile(values, quantile)), 4)
-    strong = sum(int((top[pred == k] >= thresholds[c]).sum()) for k, c in enumerate(model.classes) if c in thresholds)
-    info = {"strong_thresholds": thresholds, "strong_quantile": quantile,
-            "strong_calibration": {"n": int(len(rows)), "predicted": counts, "strong_rate": round(strong / len(rows), 4)}}
+    found, stats = thresholds.strong_thresholds(np.concatenate(probs), model.classes, quantile, STRONG_MIN_COUNT)
     meta_path = Path(onnx_path).with_suffix(".json")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    meta_path.write_text(json.dumps(meta | info, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"とても強い印象の境目（上位 {100 * (1 - quantile):.0f}%）: {thresholds}"
-          f"（学習データ {len(rows)} 枚のうち {100 * info['strong_calibration']['strong_rate']:.1f}% が当てはまる）→ {meta_path}")
-    return info
+    meta = thresholds.merge(json.loads(meta_path.read_text(encoding="utf-8")), found, stats, quantile,
+                            source="heldout（学習に使っていない val＋test）")
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"とても強い印象の境目（上位 {100 * (1 - quantile):.0f}%）: {found}"
+          f"（学習に使っていない {stats['n']} 枚のうち {100 * stats['strong_rate']:.1f}% が当てはまる）→ {meta_path}")
+    return {k: meta[k] for k in ("strong_thresholds", "strong_quantile", "strong_calibration")}
+
+
+def heldout_rows(rows: list[dict], used_for_training: set[str] = frozenset()) -> list[dict]:
+    """学習に使っていない画像（val と test。fit で val も学習に使ったときは test だけ）"""
+    return [r for r in rows if r["split"] in ("val", "test") and r["id"] not in used_for_training]
 
 
 def cmd_calibrate(args) -> None:
     _, rows, _, _ = load_data(args)
     model = Path(args.model)
+    used = set()
+    saved = model.with_name("model.pt")
+    if saved.exists() and torch.load(saved, weights_only=False)["meta"]["args"].get("use_val_for_train"):
+        used = {r["id"] for r in rows if r["split"] == "val"}
+    rows = heldout_rows(rows, used)
     calibrate_strong(model, rows, args.quantile)
     int8 = model.with_name("model.int8.onnx")
     if model.name == "model.onnx" and int8.exists():
