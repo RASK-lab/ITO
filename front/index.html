@@ -8,8 +8,88 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap" rel="stylesheet" />
+    <!--
+      最初の読み込みの間に出す幕（ローディング）。React より先に出したいので、ここに直接書く。
+      便箋の色の上で、インクの「と」が書かれては消える。下の細い線が、読み込めた割合。
+      最初の画面で使う絵（机・紙・そよ風の素材）と書体が揃い、アプリが描かれたら、幕を消す。
+    -->
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+        background: radial-gradient(ellipse at 50% 45%, #ecd6b6 0%, #e0c19d 60%, #cfab84 100%);
+        color: #2a1808; transition: opacity 0.7s ease, visibility 0s linear 0.7s; }
+      #boot.is-done { opacity: 0; visibility: hidden; }
+      #boot .boot-wrap { text-align: center; }
+      #boot svg { width: min(160px, 38vw); height: auto; display: block; margin: 0 auto; }
+      #boot path { fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+      #boot .boot-s1 { stroke-dasharray: 40; animation: boot-s1 2.6s ease-in-out infinite; }
+      #boot .boot-s2 { stroke-dasharray: 130; animation: boot-s2 2.6s ease-in-out infinite; }
+      @keyframes boot-s1 { 0% { stroke-dashoffset: 40; opacity: 1; } 18%, 82% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+      @keyframes boot-s2 { 0%, 22% { stroke-dashoffset: 130; opacity: 1; } 62%, 82% { stroke-dashoffset: 0; opacity: 1; } 92%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+      #boot .boot-cap { margin: 10px 0 0; font: 14px/1.6 'Hiragino Mincho ProN', 'Yu Mincho', serif; letter-spacing: 0.3em; opacity: 0.6; }
+      #boot .boot-rule { width: 120px; height: 1px; margin: 16px auto 0; background: rgba(42, 24, 8, 0.18); overflow: hidden; }
+      #boot .boot-rule i { display: block; height: 100%; background: currentColor; transform-origin: left; transform: scaleX(0); }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .boot-s1, #boot .boot-s2 { animation: none; }
+        #boot { transition: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-label="読み込み中">
+      <div class="boot-wrap">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path class="boot-s1" d="M42 14 C45 24 48 34 52 45" />
+          <path class="boot-s2" d="M76 33 C62 41 41 53 37 67 C34 80 50 87 81 84" />
+        </svg>
+        <p class="boot-cap">読み込み中</p>
+        <div class="boot-rule"><i id="boot-bar"></i></div>
+      </div>
+    </div>
+    <script>
+      // 最初の画面の絵を先に読み込んでおき（読んだ絵はブラウザに残るので、アプリはそれを使う）、
+      // 揃ってアプリも描かれたら幕を消す。どれかが読めなくても、時間切れでも、幕は必ず消す。
+      (function () {
+        var IMAGES = ["/desk-bg.png", "/letter-bg-soft.png", "/ambient/shade.png", "/ambient/mask_a.png", "/ambient/mask_b.png"];
+        var GIVE_UP_MS = 20000;
+        var boot = document.getElementById("boot");
+        var bar = document.getElementById("boot-bar");
+        var total = IMAGES.length + 1; // + 書体
+        var done = 0;
+        var shown = 0;
+        var start = Date.now();
+        var finished = false;
+        function step() { done += 1; }
+        IMAGES.forEach(function (url) {
+          var img = new Image();
+          img.onload = img.onerror = step;
+          img.src = url;
+        });
+        (document.fonts ? document.fonts.ready : Promise.resolve()).then(step, step);
+        function appReady() {
+          var root = document.getElementById("root");
+          return root && root.childElementCount > 0;
+        }
+        function tick() {
+          if (finished) return;
+          // 線は、読み込めた割合へ近づける。待っている間も、次の 1 つ分の手前までは少しずつ進める
+          var target = Math.min(1, (done + 0.8 * (1 - Math.exp(-(Date.now() - start) / 4000))) / total);
+          if (done >= total) target = 1;
+          shown += (Math.max(shown, target) - shown) * 0.12;
+          bar.style.transform = "scaleX(" + shown + ")";
+          if ((done >= total && appReady()) || Date.now() - start > GIVE_UP_MS) {
+            finished = true;
+            bar.style.transform = "scaleX(1)";
+            setTimeout(function () {
+              boot.classList.add("is-done");
+              setTimeout(function () { boot.remove(); }, 800);
+            }, 200);
+            return;
+          }
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
