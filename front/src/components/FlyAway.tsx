@@ -11,6 +11,7 @@ import {
   TALL,
   WINDOW_ID,
   runWindowAmbient,
+  showDeskParcel,
 } from "./flyStage";
 import {
   NIGHT_DUSK_END,
@@ -38,7 +39,8 @@ import "./FlyAway.css";
  *      封筒には、そのときの空の色（夕方は橙、夜は藍）を控えめに移す（暗くなった空で、明るく浮かないように）
  *   6. 町の明かりが全部点いたら、眺めて待たずに、すぐ机へ戻る。記録（until）がまだなら、終わるまで夜の窓を見たまま待つ
  *   7. 視点が机へ戻る（見上げる動きの逆）。同時に、左右の障子が閉じていく（桟だけ。夜の景色が向こうに見える）。机は夜になっている
- *   8. onDone を呼ぶ。このあと呼ぶ側（WritePage.tsx）が、この部品を外して、夜の机の上に結果を出す
+ *   8. onDone を呼ぶ。このあと呼ぶ側（WritePage.tsx）が、この部品を外して、夜の机の上に結果を出す。
+ *      机へ戻る前に、夜の机の上に小包を置いておく（flyStage.ts の showDeskParcel）。結果の画面の小包が、それを引き継ぐ
  *
  * ■ 作り方
  * すでに画面にある物を、Web Animations API で動かす。
@@ -174,7 +176,7 @@ type Props = {
    * 記録の結果が決まったら解決する物（失敗でも解決すること）。机へ戻りはじめる前に、これを待つ。
    * 待っている間が「ローディング」に当たる。
    */
-  until: Promise<unknown>;
+  until: Promise<{ ok: boolean }>;
   /** 机へ戻りきったときに 1 回だけ呼ばれる。呼んだあとも、外すまで画面は止まったまま（夜の机） */
   onDone: () => void;
 };
@@ -680,8 +682,11 @@ export function FlyAway({ until, onDone }: Props) {
       // 窓を閉めながら机へ戻る。夜の残り（星）は、戻る間もそのまま進む
       timer = window.setTimeout(async () => {
         setDeskNight();
-        await until;
+        const saved = await until;
         if (!alive) return;
+        // 記録できていたら、夜の机の上に小包を置いておく（机はまだ画面の外）。机と一緒に、画面へ入ってくる。
+        // 外すのは、結果の画面が出た時（WritePage.tsx）。失敗したときは置かない
+        if (saved.ok) showDeskParcel(true);
         await flight?.lookDown();
         if (alive) onDone();
       }, BACK_AT_MS);

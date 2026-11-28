@@ -11,6 +11,18 @@ export const DESK_PAN_ID = "desk-pan";
 export const WINDOW_ID = "sky-window";
 /** 夜の間、見上げた画面より上を覆う層 */
 export const NIGHT_CAP_ID = "sky-night-cap";
+/** 夜の机の上に置いておく、止まった小包（WindowView が置く。下の showDeskParcel で出し入れする） */
+export const DESK_PARCEL_ID = "desk-parcel";
+const DESK_PARCEL_ON = "is-on";
+
+/**
+ * 夜の机の上の、止まった小包を出す・外す。
+ * 出すのは、机が夜の絵に替わって、まだ画面の外にある間（FlyAway.tsx）。視点が机へ戻るとき、机と一緒に画面へ入ってくる。
+ * 外すのは、結果の画面（ResultPage の小包が、同じ位置・同じ見た目で引き継ぐ）が出た時（WritePage.tsx）。
+ */
+export function showDeskParcel(on: boolean) {
+  document.getElementById(DESK_PARCEL_ID)?.classList.toggle(DESK_PARCEL_ON, on);
+}
 /** 演出の間だけ DESK_PAN_ID の箱に付けるクラス（窓の層を見せる） */
 export const FLYING_CLASS = "is-flying";
 /** 細い画面で、見上げながら少し引くときに DESK_PAN_ID の箱に付けるクラス（見上げた画面より上の絵も映る） */

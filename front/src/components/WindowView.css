@@ -195,3 +195,34 @@
   mix-blend-mode: screen;
   background: radial-gradient(58% 72% at 36% 46%, rgb(255 246 214 / 0.6), rgb(255 246 214 / 0) 72%);
 }
+
+/*
+ * 夜の机の上に置いておく、止まった小包。視点が机へ戻るとき、机と一緒に画面へ入ってくる。
+ * 位置・大きさ・絵の重ね方・影は、結果の画面（ResultPage）の小包と同じにしてある（引き継ぎで跳ねないように）:
+ * 机を見ているときの画面の中央、幅 min(64vw, 40dvh, 300px)、縦横比 2:3、包み紙 → 紐 → 封蝋の順に重ねる。
+ * ふだんは出さない（絵の読み込みだけ済ませておく）。
+ */
+.desk-parcel {
+  --pw: min(64vw, 40dvh, 300px);
+  display: none;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--pw);
+  aspect-ratio: 2 / 3;
+  /* 机の絵・机の canvas・窓の層より上 */
+  z-index: 3;
+  filter: drop-shadow(0 calc(var(--pw) * 0.05) calc(var(--pw) * 0.07) rgba(0, 0, 0, 0.5));
+}
+
+.desk-parcel.is-on {
+  display: block;
+}
+
+.desk-parcel img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createDeskAmbient } from "../ambient/desk_ambient.js";
 import type { DeskAmbient } from "../ambient/desk_ambient.js";
-import { NIGHT_CAP_ID, WINDOW_ID, registerWindowAmbient } from "./flyStage";
+import { DESK_PARCEL_ID, NIGHT_CAP_ID, WINDOW_ID, registerWindowAmbient } from "./flyStage";
 import { preloadNight } from "./nightFlow";
 import "./WindowView.css";
 
@@ -21,6 +21,7 @@ const AMBIENT_SPEED = 1.2;
  *                bars は桟だけ）。開き始めに glass を消し、桟だけが外へ回る
  *
  *   sky-night-cap … 夜の間、見上げた画面より上を覆う夜空の色（下の「細い画面」を参照）
+ *   desk-parcel   … 夜の机の上に置いておく、止まった小包（視点が机へ戻るとき、机と一緒に画面へ入ってくる）
  *
  * 書く画面にいる間に置いておくことで、大きい絵（縦長の絵は 4MB）を先に読み込ませる。
  */
@@ -102,6 +103,16 @@ export function WindowView({ squeeze }: { /** 絵の中央の幅の縮め方（d
       </div>
       {/* 夜の間、見上げた画面より上（夜の絵が無い所）を、夜空の色で覆う。細い画面でだけ映る */}
       <div id={NIGHT_CAP_ID} className="sky-night-cap" aria-hidden="true" />
+      {/*
+        夜の机の上に置いておく、止まった小包（flyStage.ts の showDeskParcel で出す）。机と一緒に動く。
+        結果の画面（ResultPage）の小包と、同じ位置・同じ大きさ・同じ絵の重ね方にしてある。
+        ここに置いておくことで、書く画面にいる間に、絵を先に読み込ませる。
+      */}
+      <div id={DESK_PARCEL_ID} className="desk-parcel" aria-hidden="true">
+        <img src="/pic/parcel-wrap.png" alt="" />
+        <img src="/pic/parcel-ties.png" alt="" />
+        <img src="/pic/parcel-seal.png" alt="" />
+      </div>
     </>
   );
 }

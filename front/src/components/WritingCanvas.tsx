@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, Ref } from "react";
-import { getStroke } from "perfect-freehand";
+import { DEFAULT_BRUSH, buildInk, paintInk } from "../brushes";
+import type { Brush, InkShape } from "../brushes";
 import {
   PEN_DEBUG,
   copyText,
@@ -25,10 +26,10 @@ type Point = { x: number; y: number; t: number; pressure: number };
 /**
  * ポインタを押してから離すまでの 1 本の線。pointerType は書きはじめたときの種類。
  * points は、記録して送る点（端末から届いた点のすべて）。
- * drawn は、線を描くのに使う点。ペンでは points より粗い（理由は toPath を参照）。
+ * drawn は、線を描くのに使う点。ペンでは points より粗い（理由は toInk を参照）。
  * マウスと指では points と同じ配列。
  */
-type Stroke = { pointerType: PointerType; points: Point[]; drawn: Point[] };
+type Stroke = { pointerType: PointerType; points: Point[]; drawn: Point[]; brush: Brush };
 
 /**
  * 記録する点。[x, y, t, pressure] の並び（分析側の資料に合わせた形。docs/api.md）。
@@ -69,17 +70,10 @@ type Props = {
    * full は、点の合計が上限に達していて、これ以上書けないとき true。
    */
   onChange?: (strokeCount: number, full: boolean) => void;
+  /** これから書く線のブラシ（書いた線は、書いたときのブラシのまま） */
+  brush?: Brush;
 };
 
-/** 枠の一辺に対する線の太さ（筆圧が真ん中のときの太さ） */
-const LINE_WIDTH_RATIO = 0.02;
-/**
- * 線の書き味（perfect-freehand に渡す値。どれも 0〜1）。
- * thinning: 筆圧で太さが変わる幅。0.6 なら、太さは LINE_WIDTH_RATIO の 0.4〜1.6 倍。
- * smoothing: 線のふちのなめらかさ。
- * streamline: 手ぶれの補正。大きいほどなめらかだが、線が手の動きから遅れる。
- */
-const STROKE_OPTIONS = { thinning: 0.6, smoothing: 0.5, streamline: 0.5 };
 /**
  * 覚える位置の範囲。枠の外へ出た線は、枠の一辺ぶん外側で止める
  * （記録する座標では -1024〜2048。API の受け入れ範囲と同じ）。
@@ -146,7 +140,7 @@ function countPoints(strokes: Stroke[]) {
 }
 
 /**
- * 1 本の線の形（ふちをなぞった、塗りつぶす形）を作る。太さは筆圧で変える。
+ * 1 本の線の形を作る（形はブラシで決まる。brushes.ts）。太さは筆圧で変える。
  * ペンは、端末が報告した筆圧を使う。マウスと指は筆圧を測れないので、書く速さから作る
  * （ゆっくりは太く、速いと細い）。
  *
@@ -159,33 +153,21 @@ function countPoints(strokes: Stroke[]) {
  *
  * @param finished 書き終えた線なら true。書いている途中の線は、終わりの形がまだ決まらない。
  */
-function toPath(stroke: Stroke, size: number, finished: boolean) {
-  const outline = getStroke(
-    stroke.drawn.map((p) => [p.x * size, p.y * size, p.pressure]),
-    {
-      ...STROKE_OPTIONS,
-      size: size * LINE_WIDTH_RATIO,
-      simulatePressure: stroke.pointerType !== "pen",
-      last: finished,
-    },
+function toInk(stroke: Stroke, size: number, finished: boolean): InkShape {
+  return buildInk(
+    stroke.drawn.map((p) => ({ x: p.x * size, y: p.y * size, pressure: p.pressure })),
+    stroke.brush,
+    size,
+    stroke.pointerType !== "pen",
+    finished,
   );
-  const path = new Path2D();
-  if (outline.length === 0) return path;
-  // ふちの点を、角が出ないよう曲線でつなぐ
-  path.moveTo(outline[0][0], outline[0][1]);
-  outline.forEach(([x, y], i) => {
-    const [nextX, nextY] = outline[(i + 1) % outline.length];
-    path.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2);
-  });
-  path.closePath();
-  return path;
 }
 
 /**
  * 書き終えた線の形の控え。線を足すたびに全部を描き直すので、書き終えた線の形は作り直さない。
  * 枠の大きさ（size）が変わったら作り直す。
  */
-const pathCache = new WeakMap<Stroke, { size: number; path: Path2D }>();
+const inkCache = new WeakMap<Stroke, { size: number; ink: InkShape }>();
 
 /**
  * 線を描く。
@@ -199,18 +181,17 @@ function drawStrokes(
   color: string,
   active?: Stroke,
 ) {
-  ctx.fillStyle = color;
   for (const stroke of strokes) {
     if (stroke === active) {
-      ctx.fill(toPath(stroke, size, false));
+      paintInk(ctx, toInk(stroke, size, false), color);
       continue;
     }
-    let cached = pathCache.get(stroke);
+    let cached = inkCache.get(stroke);
     if (cached?.size !== size) {
-      cached = { size, path: toPath(stroke, size, true) };
-      pathCache.set(stroke, cached);
+      cached = { size, ink: toInk(stroke, size, true) };
+      inkCache.set(stroke, cached);
     }
-    ctx.fill(cached.path);
+    paintInk(ctx, cached.ink, color);
   }
 }
 
@@ -243,7 +224,7 @@ function fitToDisplay(canvas: HTMLCanvasElement, strokes: Stroke[]) {
   redraw(canvas, strokes);
 }
 
-export function WritingCanvas({ ref, disabled, onChange }: Props) {
+export function WritingCanvas({ ref, disabled, onChange, brush = DEFAULT_BRUSH }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokesRef = useRef<Stroke[]>([]);
   /** いま覚えている点の合計 */
@@ -366,6 +347,7 @@ export function WritingCanvas({ ref, disabled, onChange }: Props) {
       points,
       // ペンは、描くのに使う点を別に持つ。マウスと指は、記録する点をそのまま描く。
       drawn: pointerType === "pen" ? [first] : points,
+      brush,
     };
     activeRef.current = { pointerId: event.pointerId, stroke };
     strokesRef.current = [...strokesRef.current, stroke];
