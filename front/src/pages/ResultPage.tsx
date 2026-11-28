@@ -7,18 +7,18 @@ import { isLongMessage, letterMessage } from "../resultMessage";
 /**
  * 小包を開ける流れ。
  *   idle       小包が机の上に置いてある（押すと開けはじめる）
- *   untying    封蝋が外れ、蝶結びが引かれてほどけ、紐が四方へ抜ける
- *   opening    包み紙が、上・下・左・右の順にめくれて、机の上に広がる
- *   revealing  靴下が出てきて、その下に手紙が現れる
+ *   untying    封蝋が薄れて消え、垂れた端が引かれて、1 本につながった紐が、端から順にほどけながら、画面の外まで抜けていく
+ *   opening    包み紙の合わせ目が少し浮いたあと、そこから光が画面全体へ広がり、包みは、ぼやけながらその光の中へ溶ける
+ *   revealing  光が引いていくのと入れ替わりに、靴下がぼやけた所から像を結び、その下に手紙が現れる
  *   done       ボタンが出る
  */
 type Phase = "idle" | "untying" | "opening" | "revealing" | "done";
 
 /** 次の段へ進むまでの時間（ミリ秒）。index.css の、段ごとの動きの長さと合わせる。 */
 const PHASE_DURATIONS: Partial<Record<Phase, number>> = {
-  untying: 1500,
-  opening: 1350,
-  revealing: 1500,
+  untying: 1300,
+  opening: 1700,
+  revealing: 1400,
 };
 
 const NEXT_PHASE: Partial<Record<Phase, Phase>> = {
@@ -33,6 +33,23 @@ const LEAVE_MS = 1400;
 /** 紙の絵（letter-bg-soft.png、1024×1536）の、縁として切り分ける幅（上・左右・下）。index.css の border-image-slice と同じ値。 */
 const PAPER = { height: 1536, top: 110, side: 90, bottom: 120 };
 
+
+/**
+ * 小包から広がる光。レア度ごとに、色（中心・中ほど・外側の 3 色。"R, G, B"）と、濃さ（k。1 が基準）を変える。
+ * レア度が上がるほど、色みが強く、光が濃くなる（使い古しは、くすんで淡い。幻は、色が移り変わって、いちばん濃い）。
+ * ここに無いレア度は、月明かりの色（素朴と同じ）で出す。
+ */
+type Veil = { colors: [string, string, string]; k: number };
+const VEILS: Record<string, Veil> = {
+  使い古し: { colors: ["196, 198, 206", "176, 180, 192", "150, 156, 176"], k: 0.6 }, // くすんだ灰色。淡い
+  素朴: { colors: ["216, 226, 248", "200, 214, 244", "164, 178, 226"], k: 0.82 }, // 月明かり
+  細工: { colors: ["168, 240, 216", "128, 216, 208", "104, 176, 204"], k: 0.95 }, // 青緑
+  上質: { colors: ["255, 228, 156", "246, 198, 132", "204, 164, 168"], k: 1.0 }, // あたたかい金
+  希少: { colors: ["216, 170, 255", "184, 140, 250", "140, 120, 232"], k: 1.1 }, // すみれ色
+  激レア: { colors: ["255, 210, 96", "255, 168, 84", "236, 128, 124"], k: 1.16 }, // 濃い金〜橙
+  幻: { colors: ["255, 246, 255", "255, 160, 228", "110, 220, 255"], k: 1.22 }, // 白 → 桃色 → 水色（色が移り変わる）
+};
+const VEIL_DEFAULT = VEILS["素朴"];
 
 type Props = {
   /** 確定の応答。このうち、くつしたとメッセージを出す。 */
@@ -136,6 +153,13 @@ export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = f
     });
   }
 
+  const veil = VEILS[result.sock.rarity] ?? VEIL_DEFAULT;
+  const veilStyle = {
+    "--veil-a": veil.colors[0],
+    "--veil-b": veil.colors[1],
+    "--veil-c": veil.colors[2],
+    "--veil-k": veil.k,
+  } as CSSProperties;
   const opened = phase === "revealing" || phase === "done";
   // 手紙の文。仮の文か、届いた文か（切り替えは resultMessage.ts）。長い文は字を少し小さくする
   const message = letterMessage(result);
@@ -143,7 +167,7 @@ export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = f
 
   return (
     <div className={`result-scene result-scene--${phase}${leaving !== null ? " is-leaving" : ""}`}>
-      {/* 小包。包み紙（4 枚の折り返し）・紐（4 つに分けた物）・封蝋を別々に置いて、段ごとに動かす */}
+      {/* 小包。包み紙（左右の半分）・紐・封蝋を別々に置いて、段ごとに動かす */}
       {phase !== "done" && (
         <div className="result-stage">
           <button
@@ -154,19 +178,38 @@ export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = f
             aria-label="小包をひらく"
           >
             <span className="parcel-glow" aria-hidden="true" />
-            {/* 包みの中（薄い紙と、もれる光） */}
-            <span className="parcel-inner" aria-hidden="true" />
-            {/* 包み紙の折り返し。開くまでは、下の 1 枚絵（parcel-base）が上に重なっている */}
-            <span className="parcel-flap parcel-flap--t" aria-hidden="true" />
-            <span className="parcel-flap parcel-flap--b" aria-hidden="true" />
-            <span className="parcel-flap parcel-flap--l" aria-hidden="true" />
-            <span className="parcel-flap parcel-flap--r" aria-hidden="true" />
-            <img className="parcel-base" src="/pic/parcel-wrap.png" alt="" aria-hidden="true" />
-            {/* 紐。同じ絵を 4 つに切り分けて、別々に動かす（蝶結びと左の紐／上／下／右） */}
-            <img className="parcel-rope parcel-rope--bow" src="/pic/parcel-ties.png" alt="" aria-hidden="true" />
-            <img className="parcel-rope parcel-rope--t" src="/pic/parcel-ties.png" alt="" aria-hidden="true" />
-            <img className="parcel-rope parcel-rope--b" src="/pic/parcel-ties.png" alt="" aria-hidden="true" />
-            <img className="parcel-rope parcel-rope--r" src="/pic/parcel-ties.png" alt="" aria-hidden="true" />
+            {/* 包み紙。中央の合わせ目で左右に分けてある（上に重なっている右側が、少し浮く） */}
+            <span className="parcel-half parcel-half--l" aria-hidden="true" />
+            <span className="parcel-half parcel-half--r" aria-hidden="true" />
+            {/*
+              紐。1 本につながった紐として、引かれた端から順にほどけていく。
+              紐の絵（parcel-twine.png）を、紐の道すじに沿った線（mask）ごしに見せている。道すじは、紐の反対の端から、
+              左の端 → 左の輪 → 下の腕 →（裏を回って）上の腕 → 左の腕 →（裏を回って）右の腕 → 右上の輪 → 右下へ垂れた端、
+              と 1 本につながっている（見えている所は、裏を回る所で 3 本の線に分かれる）。引かれると、道すじの先頭（反対の端）が、この順に引かれた端へ向かって進み、
+              通りすぎた所の紐が見えなくなる（index.css の「ほどく」）。
+              引かれた端の先は、右下の画面の外まで続く線（parcel-strand）として出ていく。
+            */}
+            <svg className="parcel-twine" viewBox="0 0 640 960" aria-hidden="true">
+              <defs>
+                <mask id="parcel-twine-mask" maskUnits="userSpaceOnUse" x="-40" y="-40" width="720" height="1040">
+                  {/* 道すじは、紙の裏を回る所で 3 本に分かれている（a → b → c の順に、続けてほどける） */}
+                  <path className="parcel-route parcel-route--a" pathLength={100} d="M77,319 L141,360 L211,398 L269,420 L327,426 L262,446 L211,475 L160,470 L138,437 L160,409 L218,405 L269,418 L327,426 L327,960" />
+                  <path className="parcel-route parcel-route--b" pathLength={100} d="M327,0 L327,426 L67,429" />
+                  <path className="parcel-route parcel-route--c" pathLength={100} d="M589,429 L327,426 L384,408 L422,365 L461,322 L493,336 L499,379 L461,408 L397,422 L327,426 L390,449 L435,499 L474,557 L493,629" />
+                </mask>
+                {/* 縒りの模様（斜めの明暗） */}
+                <pattern id="parcel-twine-pattern" width="6" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(52)">
+                  <rect width="9" height="9" fill="#cfcbdc" />
+                  <rect width="2.6" height="9" fill="#b3aec4" />
+                </pattern>
+              </defs>
+              <image href="/pic/parcel-twine.png" width="640" height="960" mask="url(#parcel-twine-mask)" />
+              <g className="parcel-strand">
+                <path className="parcel-strand__shadow" pathLength={100} d="M493,629 C520,720 900,1200 1700,1900" />
+                <path className="parcel-strand__edge" pathLength={100} d="M493,629 C520,720 900,1200 1700,1900" />
+                <path className="parcel-strand__cord" pathLength={100} d="M493,629 C520,720 900,1200 1700,1900" />
+              </g>
+            </svg>
             <img className="parcel-seal" src="/pic/parcel-seal.png" alt="" aria-hidden="true" />
           </button>
           <p className="result-hint" aria-hidden={phase !== "idle"}>
@@ -174,6 +217,13 @@ export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = f
           </p>
         </div>
       )}
+
+      {/*
+        小包のあった所から、画面全体へ広がる光。包みは、この光の中へぼやけて溶け、
+        光が引いていくと、靴下と手紙がそこに現れている（小包の箱を光らせるのではなく、場面ごと光で切り替える）。
+        光の色と濃さは、届いた靴下のレア度で変わる（上の VEILS）。
+      */}
+      <div className="result-veil" aria-hidden="true" style={veilStyle} />
 
       {opened && (
         <div className="result-items">

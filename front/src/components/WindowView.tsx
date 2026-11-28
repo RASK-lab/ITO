@@ -110,7 +110,7 @@ export function WindowView({ squeeze }: { /** 絵の中央の幅の縮め方（d
       */}
       <div id={DESK_PARCEL_ID} className="desk-parcel" aria-hidden="true">
         <img src="/pic/parcel-wrap.png" alt="" />
-        <img src="/pic/parcel-ties.png" alt="" />
+        <img src="/pic/parcel-twine.png" alt="" />
         <img src="/pic/parcel-seal.png" alt="" />
       </div>
     </>
