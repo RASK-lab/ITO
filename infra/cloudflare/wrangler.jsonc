@@ -60,7 +60,16 @@
   },
 
   "vars": {
-    // Claude にくつしたの画像を見せるための、公開しているサイトの URL（最後の / なし）
-    "SOCK_IMAGE_BASE_URL": "https://hackathon-ito-app.team-kutsushita.workers.dev/"
+    // Claude にくつしたの画像を見せるための、公開しているサイトの URL
+    "SOCK_IMAGE_BASE_URL": "https://hackathon-ito-app.team-kutsushita.workers.dev",
+
+    // ===== 調整用。ここを変えてデプロイすれば、コードを変えずに切り替わる =====
+    // uvicorn のプロセスの数。上の containers の instance_type の vCPU に合わせる
+    //   basic: 1 / standard-2: 1 / standard-3: 2 / standard-4: 4
+    "BACKEND_WORKERS": "1",
+    // 1 回の判定で AI（Claude）に使ってよい秒数。超えたらテンプレートの文（応答の要件は 8 秒以内）
+    "JUDGE_AI_BUDGET_S": "15",
+    // Claude 1 回の呼び出しを待つ秒数（JUDGE_AI_BUDGET_S 以下にする）
+    "LLM_TIMEOUT_S": "15"
   }
 }

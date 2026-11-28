@@ -9,8 +9,11 @@ interface Env {
   DRAWINGS: R2Bucket; // (B) wrangler.jsonc の r2_buckets
   DB: D1Database; // (B) wrangler.jsonc の d1_databases
   ANTHROPIC_API_KEY?: string; // (F) wrangler secret。無ければ AI なし（テンプレートの文）
-  SOCK_IMAGE_BASE_URL?: string; // (F) wrangler.jsonc の vars
+  BACKEND_WORKERS?: string; // (G) wrangler.jsonc の vars。uvicorn のプロセスの数
+  [name: string]: unknown; // (G) そのほかの vars（PASS_TO_CONTAINER で選んで渡す）
 }
+
+const PASS_TO_CONTAINER = ["SOCK_IMAGE_BASE_URL", "JUDGE_AI_BUDGET_S", "LLM_TIMEOUT_S"];
 
 // バックエンドが保存を頼む先。実在しない名前で、Worker の中で受け取る（公開されない）
 const STORE_HOST = "ito.store";
@@ -91,8 +94,13 @@ export class Backend extends Container<Env> {
     this.envVars = {
       ITO_STORE_URL: `http://${STORE_HOST}`,
       ...(env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY } : {}),
-      ...(env.SOCK_IMAGE_BASE_URL ? { SOCK_IMAGE_BASE_URL: env.SOCK_IMAGE_BASE_URL } : {}),
+      // (G) uvicorn は WEB_CONCURRENCY の数だけプロセスを立てる
+      WEB_CONCURRENCY: env.BACKEND_WORKERS ?? "1",
     };
+    for (const name of PASS_TO_CONTAINER) {
+      const value = env[name];
+      if (typeof value === "string" && value !== "") this.envVars[name] = value;
+    }
   }
 }
 
