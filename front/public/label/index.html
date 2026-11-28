@@ -104,8 +104,9 @@ let resume = null;
 const PENDING_KEY = "ito.label.pending";
 let pending = (() => { try { return JSON.parse(storageGet(PENDING_KEY) || "[]"); } catch { return []; } })();
 let sending = false;
-// 次に出す画像を取りに行っている Promise（先読み）
+// 次に出す画像を取りに行っている Promise（先読み）と、届いた画像の id（押さえておくため）
 let prefetched = null;
+let prefetchedId = null;
 // 次の画像を待っている間に、ボタンが二重に押されないようにする
 let busy = false;
 
@@ -172,24 +173,38 @@ function savePending() { storageSet(PENDING_KEY, JSON.stringify(pending)); }
 
 // 押さえておく画像: 表示中・戻る前の画像・送信待ち
 function keepIds() {
-  return [...new Set([current?.id, resume?.id, ...pending.map((p) => p.item_id)].filter(Boolean))];
+  return [...new Set([current?.id, resume?.id, prefetchedId, ...pending.map((p) => p.item_id)].filter(Boolean))];
 }
 
-// 送信待ちを、古い順に 1 件ずつ送る。通信の失敗は待って送り直し、内容の誤り（4xx）は捨てる
+// 1 回で送るラベルの数の上限（サーバーの MAX_BATCH と同じ）
+const MAX_BATCH = 100;
+
+// 送信待ちを、古い順にまとめて送る（サーバーの書き込みは 1 回にまとまる）。
+// 送っている間に付けたぶんは、次の 1 回でまとめて送る。
+// 通信の失敗は待って送り直し、内容の誤り（4xx）は捨てる
 async function flush() {
   if (sending) return;
   sending = true;
   try {
     while (pending.length) {
+      // 先頭から、同じ名前で続くものをまとめる（途中で名前を変えた場合に分けるため）
+      const name = pending[0].rater;
+      let n = 0;
+      while (n < pending.length && n < MAX_BATCH && pending[n].rater === name) n++;
+      const labels = pending.slice(0, n).map(({ item_id, label, ms }) => ({ item_id, label, ms }));
       try {
-        await api("/labels", pending[0]);
-        pending.shift();
+        const res = await api("/labels/batch", { rater: name, labels });
+        pending.splice(0, n);   // 送っている間に足されたものは、後ろに残る
         savePending();
-        if (!pending.length) $("status").textContent = "";
+        if (res.skipped && res.skipped.length) {
+          $("status").textContent = `記録できないラベルが ${res.skipped.length} 件ありました`;
+        } else if (!pending.length) {
+          $("status").textContent = "";
+        }
       } catch (e) {
         if (e instanceof Unauthorized) { showStart(e.message); return; }
         if (e.status >= 400 && e.status < 500) {
-          pending.shift();
+          pending.splice(0, n);
           savePending();
           $("status").textContent = `記録できないラベルがありました（${e.message}）`;
           continue;
@@ -221,7 +236,18 @@ function fetchNext() {
 let prefetchedAt = 0;
 function prefetch() {
   prefetchedAt = Date.now();
-  prefetched = fetchNext().catch(() => null);
+  const attempt = fetchNext()
+    .then((data) => { prefetchedId = data.item ? data.item.id : null; return data; })
+    .catch((e) => {
+      // 失敗したら（デプロイでの入れ替わり中など）、少し待って取り直す。
+      // 取り直すと keep で表示中の画像も押さえ直すので、ほかの人に出にくくなる。
+      // 合言葉の誤りは取り直しても通らないので、やめる。
+      if (!(e instanceof Unauthorized)) {
+        setTimeout(() => { if (prefetched === attempt) prefetch(); }, 2000);
+      }
+      return null;
+    });
+  prefetched = attempt;
 }
 
 function show(data) {
@@ -237,8 +263,11 @@ function show(data) {
 async function loadAndShow() {
   // 予約（120 秒）が切れる前のものだけ使う。古ければ取り直す
   const fresh = prefetched && Date.now() - prefetchedAt < 60_000;
-  const data = (fresh && (await prefetched)) || (await fetchNext());
+  let data = fresh ? await prefetched : null;
+  // 先読みは、ここで出すか捨てる。出すなら表示中（current）として押さえ直す
   prefetched = null;
+  prefetchedId = null;
+  if (!data) data = await fetchNext();
   show(data);
 }
 
@@ -380,6 +409,7 @@ $("showStats").onclick = async () => {
 $("retry").onclick = () => {
   current = null;
   prefetched = null;
+  prefetchedId = null;
   loadAndShow().catch((e) => { $("status").textContent = `読み込めませんでした（${e.message}）`; });
 };
 // 通信が戻ったら、送信待ちを送る
