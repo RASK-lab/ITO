@@ -98,6 +98,13 @@ class Canvas(BaseModel):
     height: int
 
 
+class BrushIn(BaseModel):
+    """線を書いたペン（front/src/brushes.ts と同じ値）。種類: ペン・マーカー・筆、太さ: 細い・ふつう・太い"""
+
+    type: Literal["pen", "marker", "brush"]
+    size: Literal["thin", "normal", "thick"]
+
+
 class Stroke(BaseModel):
     """ポインタを押してから離すまでの 1 本の線"""
 
@@ -107,6 +114,8 @@ class Stroke(BaseModel):
     # 書きはじめたときの入力の種類
     pointerType: Literal["mouse", "touch", "pen"]
     points: list[Point] = Field(min_length=1, max_length=MAX_POINTS)
+    # この線を書いたペン。ペンを選べるようにする前の画面・古い記録には無い（そのときは「ペン・ふつう」と同じ）
+    brush: BrushIn | None = None
 
 
 class StrokeData(BaseModel):
@@ -173,6 +182,12 @@ def make_result(drawing: StrokeData, gray: Image.Image | None) -> tuple[SockOut,
         sock = next(s for s in socks.all_socks() if s["id"] == result.sock_id)
         message = result.comment
         record = result.record()
+        # 使ったペン（種類・太さごとの線の本数）。ペンで印象の出かたが変わるかを、あとで見るため
+        brushes: dict[str, int] = {}
+        for stroke in drawing.strokes:
+            key = f"{stroke.brush.type}/{stroke.brush.size}" if stroke.brush else "pen/normal"
+            brushes[key] = brushes.get(key, 0) + 1
+        record["brushes"] = brushes
     except Exception:
         logger.exception("分析に失敗したので、くつしたを無作為に選びます")
         sock = random.choice(socks.all_socks())

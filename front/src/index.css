@@ -19,7 +19,8 @@ body {
  * 中身が変わっても枠やボタンの位置が動かない。
  */
 main {
-  --rest: 15rem;
+  /* 枠の上のペンの選択（.brush-picker）の分を含む */
+  --rest: 18.5rem;
   width: max(220px, min(100vw - 3rem, 100dvh - var(--rest), 560px));
   padding: 1.5rem;
   display: flex;
@@ -633,4 +634,43 @@ dialog.share::backdrop {
   background: #f6f6f6;
   padding: 0.5rem;
   font-size: 0.75rem;
+}
+
+
+/* ペンの種類と太さの選択（front/src/components/BrushPicker.tsx） */
+.brush-picker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.brush-picker [role="radiogroup"] {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.brush-picker button {
+  font: inherit;
+  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid #bbb;
+  border-radius: 999px;
+  background: #fff;
+  color: #222;
+}
+
+.brush-picker button[aria-checked="true"] {
+  border-color: #222;
+  background: #222;
+  color: #fff;
+}
+
+.brush-dot {
+  display: inline-block;
+  border-radius: 50%;
+  background: currentColor;
 }

@@ -34,6 +34,7 @@ API の一覧は [api-list.md](api-list.md) にまとめています（実装済
 | `canvas` | オブジェクト | 線の座標の基準にした枠の大きさ。常に `{ "width": 1024, "height": 1024 }`。端末の画面の大きさに関係なく、枠を 1024 × 1024 とみなした座標で送る（保存する大きいほうの画像と同じ基準） |
 | `strokes` | 配列 | 線の配列。1 本以上。ポインタを押してから離すまでが 1 本。消した線は入らない。本数の上限はなく、すべての線の点を合わせて 20 万個まで |
 | `strokes[].pointerType` | 文字列 | その線を書きはじめたときの入力の種類。`"mouse"`・`"touch"`・`"pen"` のどれか |
+| `strokes[].brush` | オブジェクト（省略できる） | その線を書いたペン。`type` は `"pen"`（ペン）・`"marker"`（マーカー）・`"brush"`（筆）、`size` は `"thin"`・`"normal"`・`"thick"`。省略したときは `{"type":"pen","size":"normal"}` と同じ扱い（front/src/brushes.ts） |
 | `strokes[].points` | 配列 | 点の配列。1 個以上。点は `[x, y, t, pressure]` の 4 つの数の並び（下の「点」） |
 | `image` | 文字列 | 白地に黒で描いた PNG の data URL（`data:image/png;base64,...`）。正方形で、一辺は 1024〜4096 ピクセル（下の「送る画像の大きさ」）。1600 万文字まで |
 | `width` | 整数 | 送った画像の幅（ピクセル）の申告。1024〜4096。実際の画像と同じ値 |
@@ -45,8 +46,8 @@ API の一覧は [api-list.md](api-list.md) にまとめています（実装済
   "target": "と",
   "canvas": { "width": 1024, "height": 1024 },
   "strokes": [
-    { "pointerType": "mouse", "points": [[409.6, 184.3, 0, 0.5], [414.1, 201.9, 21, 0.5]] },
-    { "pointerType": "mouse", "points": [[716.8, 337.9, 361, 0.5]] }
+    { "pointerType": "mouse", "points": [[409.6, 184.3, 0, 0.5], [414.1, 201.9, 21, 0.5]], "brush": { "type": "pen", "size": "normal" } },
+    { "pointerType": "mouse", "points": [[716.8, 337.9, 361, 0.5]], "brush": { "type": "brush", "size": "thick" } }
   ],
   "image": "data:image/png;base64,iVBORw0KGgo...",
   "width": 1112,

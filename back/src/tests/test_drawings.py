@@ -155,3 +155,23 @@ def test_judge_sync_works_outside_server():
     r = judge_sync(strokes, (512, 512))
     assert r.sock_id in catalog.all_ids() and r.comment
     assert r.record()["version"] == 1
+
+
+def test_brush_is_accepted_and_recorded(api, monkeypatch, tmp_path):
+    import gzip
+
+    _fake_model(monkeypatch)
+    payload = _drawing(noise=0.08, seed=1)
+    payload["strokes"][0]["brush"] = {"type": "brush", "size": "thick"}
+    payload["strokes"][1]["brush"] = {"type": "marker", "size": "thin"}
+    body = api.post("/api/drawings", json=payload).json()
+    assert _judgment(tmp_path, body["id"])["brushes"] == {"brush/thick": 1, "marker/thin": 1}
+    # 線のデータ（R2 の drawings/<id>.json.gz）にも、線ごとのペンが残る
+    saved = json.loads(gzip.decompress((tmp_path / "objects" / "drawings" / f"{body['id']}.json.gz").read_bytes()))
+    assert saved["strokes"][0]["brush"] == {"type": "brush", "size": "thick"}
+    # ペンの無い線（前の画面）も受け取る。知らないペンは受け取らない
+    old = _drawing(noise=0.08, seed=1)
+    assert api.post("/api/drawings", json=old).status_code == 201
+    bad = _drawing(noise=0.08, seed=1)
+    bad["strokes"][0]["brush"] = {"type": "crayon", "size": "thin"}
+    assert api.post("/api/drawings", json=bad).status_code == 422

@@ -71,7 +71,7 @@ Docker では `back/data/` はコンテナ内の `/app/data/` で、いまの `c
 
 - `target`: 書いた字。いまは `"と"` だけ。
 - `canvas`: 座標の基準にした枠の大きさ。常に 1024 × 1024（保存する大きいほうの画像と同じ基準なので、座標はそのまま `_1024.png` の上の位置になる）。
-- `strokes`: 線ごとの `pointerType`（`mouse`・`touch`・`pen`）と、点 `[x, y, t, pressure]` の並び。`x`・`y` は -1024〜2048（枠の中は 0〜1024）、`t` は最初の線を書きはじめてからの経過ミリ秒（整数）、`pressure` は 0〜1。
+- `strokes`: 線ごとの `pointerType`（`mouse`・`touch`・`pen`）と、書いたペン `brush`（`{"type": "pen"|"marker"|"brush", "size": "thin"|"normal"|"thick"}`。ペンを選べるようになる前の記録には無い）と、点 `[x, y, t, pressure]` の並び。`x`・`y` は -1024〜2048（枠の中は 0〜1024）、`t` は最初の線を書きはじめてからの経過ミリ秒（整数）、`pressure` は 0〜1。
 - 送られてきた内容のうち、この 3 項目だけを保存する（`image` や、決まっていない `intent` などは入れない）。値は変えない。ただし数の書き方は変わることがある（送られた `412` が `412.0` になる。値は同じ）。
 - 圧縮は gzip（Python の標準ライブラリ。強さは 6）。展開すれば、元の JSON にそのまま戻る。
 
@@ -140,6 +140,7 @@ data = json.loads(gzip.decompress(open("<id>.json.gz", "rb").read()))
 | `special`、`special_checks` | 特別な書き方（レアのくつした）の名前と、各条件に当てはまったか |
 | `features`、`geometry_items` | 解析エンジンの特徴量と、お手本との照合の内訳 |
 | `timings_ms` | かかった時間（解析、印象、AI） |
+| `brushes` | 使ったペンごとの線の本数（例: `{"pen/normal": 2}`） |
 
 - 置くのは、表 `drawings` に書けたあと。置けなくても確定は止めない（ログに残すだけ）。
 - 分析そのものが失敗して、くつしたを無作為に選んだときは置かない。

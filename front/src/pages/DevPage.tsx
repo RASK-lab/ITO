@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { saveDrawing } from "../api/drawings";
 import type { SavedDrawing } from "../api/drawings";
+import { loadBrush, saveBrush } from "../brushes";
+import type { Brush } from "../brushes";
+import { BrushPicker } from "../components/BrushPicker";
 import { WritingCanvas } from "../components/WritingCanvas";
 import type { WritingCanvasHandle } from "../components/WritingCanvas";
 import { ResultPage } from "./ResultPage";
@@ -98,6 +101,7 @@ export function DevPage() {
   const [selected, setSelected] = useState(0);
   const [showResultPage, setShowResultPage] = useState(false);
   const [error, setError] = useState("");
+  const [brush, setBrush] = useState<Brush>(loadBrush);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -157,7 +161,8 @@ export function DevPage() {
     <div className="dev">
       <main>
         <h1>開発者用の確認ページ</h1>
-        <WritingCanvas ref={canvasRef} disabled={sending} onChange={(count) => setStrokeCount(count)} />
+        <BrushPicker value={brush} onChange={(b) => { setBrush(b); saveBrush(b); }} disabled={sending} />
+        <WritingCanvas ref={canvasRef} disabled={sending} brush={brush} onChange={(count) => setStrokeCount(count)} />
         <div className="actions">
           <button type="button" onClick={() => canvasRef.current?.clear()} disabled={strokeCount === 0 || sending}>
             消去

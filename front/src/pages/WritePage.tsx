@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
 import { saveDrawing } from "../api/drawings";
+import { loadBrush, saveBrush } from "../brushes";
+import type { Brush } from "../brushes";
+import { BrushPicker } from "../components/BrushPicker";
 import type { SavedDrawing } from "../api/drawings";
 import { WritingCanvas } from "../components/WritingCanvas";
 import type { WritingCanvasHandle } from "../components/WritingCanvas";
@@ -39,8 +42,15 @@ export function WritePage() {
     drawingImage: string;
   } | null>(null);
   const [message, setMessage] = useState("");
+  /** これから書く線のペン（種類と太さ）。前に選んだものを覚えておく */
+  const [brush, setBrush] = useState<Brush>(loadBrush);
 
   const empty = strokeCount === 0;
+
+  function handleBrushChange(next: Brush) {
+    setBrush(next);
+    saveBrush(next);
+  }
 
   function handleCanvasChange(count: number, isFull: boolean) {
     setStrokeCount(count);
@@ -83,9 +93,12 @@ export function WritePage() {
       <main hidden={sending || result !== null}>
         <h1>「と」を書いてください</h1>
 
+        <BrushPicker value={brush} onChange={handleBrushChange} disabled={sending} />
+
         <WritingCanvas
           ref={canvasRef}
           disabled={sending}
+          brush={brush}
           onChange={handleCanvasChange}
         />
 
