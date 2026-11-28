@@ -29,12 +29,16 @@ const SPECIAL_LABEL: Record<string, string> = {
   one_stroke: "一筆書き",
   reversed_order: "逆の筆順",
   many_taps: "たくさんの点",
-  marketplace: "とても丁寧に",
+  marketplace: "お手本のような「と」",
   very_fast: "とても速く",
   very_slow: "とてもゆっくり",
   very_small: "とても小さく",
   very_large: "とても大きく",
-  balanced: "つり合いのとれた「と」",
+  balanced: "どの印象にも偏らない「と」",
+  strong_kawaii: "ひときわ可愛い「と」",
+  strong_kakkoii: "ひときわかっこいい「と」",
+  strong_teinei: "ひときわ丁寧な「と」",
+  strong_koseiteki: "ひときわ個性的な「と」",
 };
 
 /** まだ届いていない靴下の、ひとことの紹介（レアリティの段から） */
@@ -77,12 +81,16 @@ const SPECIAL_HINT: Record<string, string> = {
   one_stroke: "「と」を一筆で書ききると、届くかも。",
   reversed_order: "いつもと逆の筆順で書くと、届くかも。",
   many_taps: "点を何度も何度も重ねると、届くかも。",
-  marketplace: "丁寧すぎるほど丁寧に書くと、届くかも。",
+  marketplace: "お手本のように、整いきった「と」を書くと、届くかも。",
   very_fast: "目にもとまらぬ速さで書くと、届くかも。",
   very_slow: "うんと時間をかけて、ゆっくり書くと、届くかも。",
   very_small: "とても小さな「と」を書くと、届くかも。",
   very_large: "枠からはみ出すほど大きく書くと、届くかも。",
-  balanced: "どの癖にも寄らない、つり合いのとれた「と」を書くと、届くかも。",
+  balanced: "どの印象にも偏らない、つり合いのとれた「と」を書くと、届くかも。",
+  strong_kawaii: "とびきり可愛らしい、丸みのある「と」を書くと、届くかも。",
+  strong_kakkoii: "とびきりかっこいい、勢いのある「と」を書くと、届くかも。",
+  strong_teinei: "とびきり丁寧に、一画ずつ運んだ「と」を書くと、届くかも。",
+  strong_koseiteki: "誰にも似ていない、とびきり個性的な「と」を書くと、届くかも。",
 };
 
 /** まだ届いていない靴下の、届き方のヒント。タグ（印象・字の綺麗さ・特別条件）から作る */

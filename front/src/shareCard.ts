@@ -395,7 +395,7 @@ export async function makeXCard(
 const SHARE_PAGE_VERSION = 2;
 
 /**
- * くつしたごとのシェア用のアドレス（例: https://…/s/worn-01/?v=2）。
+ * くつしたごとのシェア用のアドレス（例: https://…/s/worn-02/?v=2）。
  * このページには、X などがカードとして出す画像の指定（OGP）が書いてある。
  * 人が開くと、最初の画面に移る。ページは scripts/build-share.py が作る。
  */

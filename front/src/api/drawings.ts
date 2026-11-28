@@ -1,6 +1,6 @@
 import type { Drawing } from "../components/WritingCanvas";
 
-/** 結果として届くくつした。image は、そのまま <img src> に使えるパス（例: /socks/worn-01.webp）。 */
+/** 結果として届くくつした。image は、そのまま <img src> に使えるパス（例: /socks/worn-02.webp）。 */
 export type Sock = {
   id: string;
   name: string;
