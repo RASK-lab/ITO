@@ -6,8 +6,9 @@ import type { SavedDrawing } from "./api/drawings";
  *   api    … 確定の応答で届いた文（result.message。分析の AI が書いた文、または AI が使えないときのテンプレートの文）
  *
  * 切り替え:
- *   - ビルド時の環境変数 VITE_RESULT_MESSAGE（"sample" か "api"）。無いときは sample。
- *     例: front/.env.local に VITE_RESULT_MESSAGE=api と書く（書き換えたら npm run dev を起動し直す）。
+ *   - ビルド時の環境変数 VITE_RESULT_MESSAGE（"sample" か "api"）。無いときは api（分析が作った文を、そのまま出す）。
+ *     本番のビルドは、この変数を渡していないので、api になる。
+ *     仮の文で長さを見たいときは、front/.env.local に VITE_RESULT_MESSAGE=sample と書く（書き換えたら npm run dev を起動し直す）。
  *   - 開発中（npm run dev）だけ、アドレスの ?message=api / ?message=sample でも切り替えられる（環境変数より優先）。
  */
 export type MessageSource = "sample" | "api";
@@ -32,7 +33,7 @@ export function messageSource(): MessageSource {
     const fromAddress = asSource(new URLSearchParams(window.location.search).get("message"));
     if (fromAddress) return fromAddress;
   }
-  return asSource(import.meta.env.VITE_RESULT_MESSAGE) ?? "sample";
+  return asSource(import.meta.env.VITE_RESULT_MESSAGE) ?? "api";
 }
 
 /**
