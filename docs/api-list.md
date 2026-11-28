@@ -20,19 +20,19 @@ ITO にある API を、1 枚で見渡すための一覧です。送る内容と
 
 くわしい形: [api.md の POST /api/drawings](api.md#post-apidrawings)、[api.md の「シェア」](api.md#シェア結果ごとのカード)
 
-## 2. 分析側のブランチにあるもの（まだ取り込んでいない）
+## 2. 分析（back/src/judge）
 
-ブランチ `001-f_develop-Sokinandana-feat_judge` で確かめた内容です（2026-11-28 時点）。取り込むまでに変わる可能性があります。フロントからは、いまは呼んでいません。
+画面は `POST /api/drawings` だけを呼び、その中で分析が動く（`back/src/drawings.py` の `make_result()`）。
+応答の形（`sock`、`message`）は変わらない。分析の中身（綺麗さ・印象の確率など）は応答に出さず、
+オブジェクト置き場の `judgments/<id>.json` に残す（[data.md](data.md#判定の中身)）。くわしくは [back/src/judge/README.md](../back/src/judge/README.md)。
 
 | メソッド | パス | 何をするか | 送る内容 | 返る内容 |
 |---|---|---|---|---|
-| POST | `/api/judge/full` | 線の解析と、AI による判定 | `{canvas, strokes}`（線の形は `/api/drawings` と同じ） | `{sock_id, comment, degraded}` |
-| POST | `/api/judge/geometry` | AI を使わない判定 | 同上 | 同上 |
-| GET | `/api/socks` | くつした 50 種の一覧 | — | くつしたの配列 |
+| GET | `/api/socks` | くつした 60 種（50 種 ＋ 幻 10 種）の台帳 | — | くつしたの配列 |
 | GET | `/api/refs/to` | 「と」のお手本の点の並び | — | 点の並び |
+| POST | `/api/judge/full` | 分析だけを試す（AI あり。保存しない）。**`DEV=1` のときだけ**（AI の費用がかかるため） | `{canvas, strokes}`（線の形は `/api/drawings` と同じ） | `{sock_id, comment, degraded, debug}` |
+| POST | `/api/judge/geometry` | 同上（AI なし）。**`DEV=1` のときだけ** | 同上 | 同上 |
 | — | `/api/dev/*` | 開発用の確認ページなど（`DEV=1` のときだけ） | — | — |
-
-つなぎ方の案: フロントは `/api/drawings` だけを呼び、その中から分析の処理を直接呼ぶ（`back/src/drawings.py` の `make_result()` を差し替える）。`/api/judge/*` をフロントから直接呼ぶかどうかは、分析の担当と決める。
 
 ## 3. バックエンドが Worker に頼む口（本番だけ。仮）
 

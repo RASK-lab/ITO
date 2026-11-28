@@ -1,0 +1,110 @@
+{
+  "classes": [
+    "kawaii",
+    "kakkoii",
+    "teinei",
+    "koseiteki"
+  ],
+  "class_labels": {
+    "kawaii": "可愛い",
+    "kakkoii": "かっこいい",
+    "teinei": "丁寧",
+    "koseiteki": "個性的"
+  },
+  "label_set": "v1",
+  "backbone": "resnet18",
+  "timm_name": "resnet18.tv_in1k",
+  "input": "N×1×256×256 の float32（0〜1、白地に黒）。ito_ml.preprocess.normalize のあと",
+  "preprocess": "v1",
+  "image_size": 256,
+  "temperature": 1.0,
+  "best_epoch": 0,
+  "export": "D:\\kitaura\\ITO\\repo\\ml\\data\\export\\20261129-003016",
+  "created_at": "2026-11-29T00:54:14",
+  "metrics": {
+    "val": {
+      "macro_f1": 0.4218502345247979,
+      "balanced_accuracy": 0.46480115598994093,
+      "accuracy": 0.4267716535433071,
+      "n": 635
+    },
+    "test": {
+      "macro_f1": 0.4261938317246078,
+      "balanced_accuracy": 0.46120053377235326,
+      "accuracy": 0.42810457516339867,
+      "n": 612
+    }
+  },
+  "args": {
+    "device": "auto",
+    "seed": 0,
+    "no_pretrained": false,
+    "int8": true,
+    "export": null,
+    "batch": 64,
+    "workers": 4,
+    "views": 4,
+    "balance": "sampler",
+    "class_power": 1.0,
+    "source_power": 0.5,
+    "aug_boost": 1.0,
+    "label_smoothing": 0.1,
+    "head_lr": 0.001,
+    "head_wd": 0.01,
+    "head_epochs": 30,
+    "backbone": "resnet18",
+    "unfreeze": 0,
+    "epochs": 0,
+    "patience": 5,
+    "lr": 0.001,
+    "lr_backbone": 3e-05,
+    "wd": 0.05,
+    "dropout": 0.2,
+    "use_val_for_train": false
+  },
+  "check": {
+    "max_abs_diff": 2.4437904357910156e-05,
+    "same_argmax": 1.0,
+    "cpu_1thread_ms": 11.8,
+    "megabytes": 44.7
+  },
+  "strong_thresholds": {
+    "kawaii": 0.577,
+    "kakkoii": 0.7919,
+    "teinei": 0.7115,
+    "koseiteki": 0.6362
+  },
+  "strong_quantile": 0.97,
+  "strong_calibration": {
+    "source": "heldout（学習に使っていない val＋test）",
+    "n": 1247,
+    "predicted": {
+      "kawaii": 395,
+      "kakkoii": 292,
+      "teinei": 335,
+      "koseiteki": 225
+    },
+    "strong_rate": 0.0313
+  },
+  "strong_history": [
+    {
+      "at": "2026-11-29T03:13:12",
+      "source": "heldout（学習に使っていない val＋test）",
+      "quantile": 0.97,
+      "thresholds": {
+        "kawaii": 0.577,
+        "kakkoii": 0.7919,
+        "teinei": 0.7115,
+        "koseiteki": 0.6362
+      },
+      "n": 1247,
+      "predicted": {
+        "kawaii": 395,
+        "kakkoii": 292,
+        "teinei": 335,
+        "koseiteki": 225
+      },
+      "strong_rate": 0.0313
+    }
+  ]
+}
