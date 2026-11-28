@@ -3,14 +3,15 @@ import type { FormEvent } from "react";
 import {
   DEFAULT_USER_NAME,
   MAX_USER_NAME_LENGTH,
-  loadUserName,
 } from "../userName";
 type Props = {
   onStart: (name: string) => void;
 };
 
 export function StartPage({ onStart }: Props) {
-  const [name, setName] = useState(() => loadUserName() ?? "");
+  // 名前の欄は、開くたびに空欄から始める（前に入れた名前を入れておかない。デモで、人が替わるたびに消す手間をなくすため）。
+  // 空のまま進むと、名前は「User」になる（userName.ts の DEFAULT_USER_NAME。欄には薄い字で出ている）。
+  const [name, setName] = useState("");
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
