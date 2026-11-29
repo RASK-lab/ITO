@@ -28,13 +28,12 @@ done
 d1() { npx wrangler d1 execute "$DB" --remote "$@"; }
 
 delete_r2_keys() {
-  # 標準入力のキーを 1 行ずつ R2 から消す（無いキーも成功になる）
-  local count=0
-  while read -r key; do
-    npx wrangler r2 object delete "$BUCKET/$key" --remote >/dev/null
-    count=$((count + 1))
-  done
-  echo "R2 から ${count} 個消しました"
+  # 標準入力のキーを、8 個ずつ同時に R2 から消す（無いキーも成功になる）
+  local keys
+  keys=$(cat)
+  [ -z "$keys" ] && { echo "R2 から 0 個消しました"; return; }
+  printf '%s\n' "$keys" | xargs -P 8 -I{} npx wrangler r2 object delete "$BUCKET/{}" --remote >/dev/null
+  echo "R2 から $(printf '%s\n' "$keys" | wc -l) 個消しました"
 }
 
 # いまのモデルの境目の一覧のキー（back/src/judge/impression/adaptive.py の _key と同じ作り方）
