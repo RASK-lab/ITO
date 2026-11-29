@@ -37,6 +37,23 @@ body {
 }
 
 /*
+ * ページ全体は動かさない（画面はすべて机の場面 .start-scene の中にあり、ページを動かす必要は無い）。
+ * スマホで指でなぞると、ページが引っぱられて弾んだり、引っぱって更新が出たり、アドレスバーが伸び縮みして
+ * 画面の大きさが変わり続け、背景が「ばちばち」するため。図鑑などの中の欄は、それぞれの中で動く。
+ */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+}
+
+/*
  * 枠の一辺は、ウィンドウの幅と高さの両方に収まる大きさにする。
  * 高さからは、見出し・ボタン・表示欄・余白の分（下の --rest）を引く。
  * こうしておくと、ウィンドウが小さくても全体が画面に収まり、
@@ -1490,6 +1507,18 @@ body.paper-away .start-center {
 }
 
 /*
+ * 開くまで（小包を置いている間・紐をほどく間・光が広がる間）は、見えないほど薄くして、触れなくしておく。
+ * 0 にすると、ブラウザが描くのを省くので、先に描いておく意味が無くなる（ResultPage.tsx）。
+ * 小包より前に重なっているが、薄いので見えず、触れないので小包は押せる。
+ */
+.result-scene--idle .result-items,
+.result-scene--untying .result-items,
+.result-scene--opening .result-items {
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+/*
  * 靴下: 小包のあった所の光の中で、淡い所から現れて、少し上の置き場所へゆっくり上がる。
  * 動かすのは opacity と transform だけ。影（drop-shadow）は動かさない。
  * ぼかし（blur）や明るさ（brightness）を動かすと、スマホ・iPad では、光が広がっているのと重なって描けなくなり、
@@ -1502,8 +1531,24 @@ body.paper-away .start-center {
   height: auto;
   object-fit: contain;
   filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
-  animation: sock-rise 1.2s cubic-bezier(0.25, 0.6, 0.25, 1) both;
   transition: opacity 0.45s ease, transform 0.45s ease;
+  /* 小包が置かれた時から、靴下だけの層にしておく（光が広がる重い所で、新しく層を作らなくて済む） */
+  will-change: transform, opacity;
+}
+
+/* 上がる動きは、開いてから（revealing と done で同じ動きなので、段が替わっても始め直さない） */
+.result-scene--revealing .result-items__sock,
+.result-scene--done .result-items__sock {
+  animation: sock-rise 1.2s cubic-bezier(0.25, 0.6, 0.25, 1) both;
+}
+
+/*
+ * 出きって落ち着いたら、靴下だけの層から外して、もう一度描かせる（見た目は同じ）。
+ * 重い所で描いた中身が捨てられて、白い枠のまま戻らなくなっていても、ここで描き直されて靴下に戻る。
+ */
+.result-scene--done .result-items__sock.is-settled {
+  animation: none;
+  will-change: auto;
 }
 
 @keyframes sock-rise {
@@ -1531,6 +1576,10 @@ body.paper-away .start-center {
   padding: 0.35rem 0.55rem 0.3rem;
   color: #2e1800;
   filter: drop-shadow(1px 3px 3px rgba(0, 0, 0, 0.45)) drop-shadow(2px 8px 14px rgba(0, 0, 0, 0.35));
+}
+
+.result-scene--revealing .result-items__letter,
+.result-scene--done .result-items__letter {
   animation: letter-rise 0.8s ease-out 0.7s both;
 }
 
@@ -1698,6 +1747,10 @@ body.paper-fresh .letter-layer--write > * {
   .result-hint,
   .result-items__sock,
   .result-items__letter,
+  .result-scene--revealing .result-items__sock,
+  .result-scene--done .result-items__sock,
+  .result-scene--revealing .result-items__letter,
+  .result-scene--done .result-items__letter,
   body.paper-fresh .letter-layer--write > * {
     animation: none;
   }

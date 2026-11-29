@@ -83,8 +83,8 @@ import "./FlyAway.css";
  *
  * ■ 机の絵の上端
  * 机の絵と窓の canvas は 72 行ぶん重なっている（ふだんは机が上で、閉じた窓の下の端が映っている）。
- * 窓が開きはじめる時（1.2 秒。速く流れている間）から、机の絵と机の canvas の上端 72 行を切って、窓の canvas を見せる
- * （"fly:desk-clip"）。窓が開いたあと・夜になっていく間、画面の下の帯も一緒に変わるようにするため。
+ * 動き出す前（warmFlight）から、机の絵と机の canvas の上端 72 行を切って、窓の canvas を見せる
+ * （見上げている途中で切ると、そこで背景を描き直すので、動きが一瞬止まる）。窓が開いたあと・夜になっていく間、画面の下の帯も一緒に変わるようにするため。
  * 夜の机の絵は、上端が夜の窓になっているので、この部品を外して切るのをやめても、見え方は変わらない。
  *
  * ■ 時間の割り振り（秒。この部品が出てから）
@@ -334,6 +334,39 @@ type Extra = {
  *   lookDown … 窓を開けたまま、机へ視点を戻す（戻りきったら解決する）
  *   cancel   … 全部取り消す
  */
+/** 机の絵と机の canvas の上端 72 行を切る（冒頭の「机の絵の上端」）。下の窓の canvas が見える */
+const DESK_CLIP = "inset(7.04% 0 0 0)";
+
+/**
+ * 動き出す前の下ごしらえ。見上げる動きの頭で一瞬止まらないように、重い準備を、まだ何も動いていない間に済ませる。
+ *   - 窓の絵（縦長の絵は 4MB）を、描ける状態（デコード済み）にする
+ *   - 窓の層と窓の canvas を見せ（.is-flying）、背景の箱を動かす層として用意させる（will-change。WindowView.css）
+ *   - 机の絵の上端を切っておく（もとは、見上げている途中の 1.2 秒に切っていた。そこで背景を描き直すので、止まって見えた）
+ * どれも、机を見ている間の見た目は変わらない（窓の層は閉じた窓そのもの。切った上端の下には、同じ絵の窓の canvas がある）。
+ * 済んだら、画面に 2 コマ出してから（準備したものを 1 度描かせてから）解決する。戻り値の関数で元に戻す。
+ */
+function warmFlight(): { ready: Promise<void>; undo: () => void } {
+  const pan = document.getElementById(DESK_PAN_ID);
+  if (!pan) return { ready: Promise.resolve(), undo: () => {} };
+  const images = Array.from(pan.querySelectorAll("img"));
+  const desk = Array.from(pan.querySelectorAll<HTMLElement>(":scope > .start-bg, :scope > .start-amb"));
+  pan.classList.add(FLYING_CLASS);
+  desk.forEach((el) => (el.style.clipPath = DESK_CLIP));
+  runWindowAmbient(true);
+  const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  const ready = Promise.all(images.map((image) => image.decode().catch(() => undefined)))
+    .then(nextFrame)
+    .then(nextFrame);
+  return {
+    ready,
+    undo: () => {
+      pan.classList.remove(FLYING_CLASS);
+      desk.forEach((el) => (el.style.clipPath = ""));
+      runWindowAmbient(false);
+    },
+  };
+}
+
 function startFlight(extra: Extra): { lookDown: () => Promise<void>; cancel: () => void } {
   const pan = document.getElementById(DESK_PAN_ID);
   const win = document.getElementById(WINDOW_ID);
@@ -393,10 +426,7 @@ function startFlight(extra: Extra): { lookDown: () => Promise<void>; cancel: () 
   // 引くときは、見上げた画面より上の絵も映る（WindowView.css の .is-pulled）
   const pulled = zoom < 1;
 
-  // 机の絵と机の canvas の上端 72 行を切って、下の窓の canvas を見せる（冒頭の「机の絵の上端」）
-  const clip = [{ clipPath: "inset(7.04% 0 0 0)" }, { clipPath: "inset(7.04% 0 0 0)" }];
-  pan.querySelectorAll(":scope > .start-bg, :scope > .start-amb").forEach((el, i) =>
-    play(el, `desk-clip-${i}`, clip, { delay: OPEN_AT, duration: 1 }));
+  // 机の絵と机の canvas の上端 72 行を切る所は、動き出す前に warmFlight が済ませてある
 
   // ---- 窓が開く（手本の確定値どおり）
   if (win) {
@@ -674,8 +704,10 @@ export function FlyAway({ until, onDone }: Props) {
     let flight: ReturnType<typeof startFlight> | null = null;
     // 封筒の絵を描ける状態にしてから、入れ替えて始める（入れ替えた瞬間に、絵が 1 コマ遅れて出ないように。
     // 絵は SendAnimation がもう使っている物なので、すぐ済む）
+    // 見上げる動きで使う窓の絵などの下ごしらえも、ここで一緒に済ませる（warmFlight）
     const images = Array.from(envelopeRef.current?.querySelectorAll("img") ?? []);
-    void Promise.all(images.map((image) => image.decode().catch(() => undefined))).then(() => {
+    const warm = warmFlight();
+    void Promise.all([...images.map((image) => image.decode().catch(() => undefined)), warm.ready]).then(() => {
       if (!alive) return;
       flight = startFlight({ shadow: shadowRef.current, envelope: envelopeRef.current });
       // 町の明かりが全部点いたら: 机を夜にして（画面には映っていない）、記録がまだなら夜の窓を見たまま待ち、
@@ -695,6 +727,7 @@ export function FlyAway({ until, onDone }: Props) {
       alive = false;
       window.clearTimeout(timer);
       flight?.cancel();
+      warm.undo();
     };
     // onDone と until は呼ぶ側で毎回作り直されるので、最初の 1 回だけで決める
     // eslint-disable-next-line react-hooks/exhaustive-deps

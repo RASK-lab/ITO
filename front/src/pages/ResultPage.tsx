@@ -12,7 +12,8 @@ import { isLongMessage, letterMessage } from "../resultMessage";
  *   revealing  光が引いていくのと入れ替わりに、靴下が淡い所から現れ、その下に手紙が現れる
  *   done       ボタンが出る
  */
-type Phase = "idle" | "untying" | "opening" | "revealing" | "done";
+export type ResultPhase = "idle" | "untying" | "opening" | "revealing" | "done";
+type Phase = ResultPhase;
 
 /** 次の段へ進むまでの時間（ミリ秒）。index.css の、段ごとの動きの長さと合わせる。 */
 const PHASE_DURATIONS: Partial<Record<Phase, number>> = {
@@ -65,7 +66,17 @@ type Props = {
    * 演出をスキップしたとき、結果がもう届いていれば使う（WritePage.tsx）。
    */
   autoOpen?: boolean;
+  /** 段が替わるたびに呼ばれる（重い演出の間、裏の WebGL を手放すのに使う。WritePage.tsx） */
+  onPhase?: (phase: ResultPhase) => void;
 };
+
+/**
+ * 靴下が出きってから、靴下を描き直させるまでの間（ミリ秒）。
+ * スマホでは、光が広がる重い所で、靴下を描いた中身が捨てられ、白い枠のまま戻らないことがある。
+ * 動きが終わって落ち着いたら、靴下を別の層から外して描き直させる（index.css の .result-items__sock.is-settled）。
+ * 裏の WebGL を作り直す（WritePage の DESK_RESTORE_MS）より後にする。
+ */
+const SOCK_SETTLE_MS = 1200;
 
 /** autoOpen のとき、画面が出てから小包を開けはじめるまでの間（ミリ秒）。スキップの暗転が明けるのを待つ */
 const AUTO_OPEN_DELAY_MS = 650;
@@ -83,8 +94,18 @@ const AUTO_OPEN_DELAY_MS = 650;
  * 「もう一度」を押すと、靴下が消え、手紙が書く画面の紙（.start-letter）の位置と大きさまで広がって、
  * そのまま書く画面の紙になる（その上に、書く画面の中身がじわっと現れる。WritePage と index.css の paper-ghost）。
  */
-export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = false }: Props) {
+export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = false, onPhase }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    onPhase?.(phase);
+    if (phase !== "done") return;
+    const id = setTimeout(() => setSettled(true), SOCK_SETTLE_MS);
+    return () => clearTimeout(id);
+    // onPhase は呼ぶ側で作り直されることがあるので、段が替わった時だけ呼ぶ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   // 自動で開けるときは、暗転が明けて小包が見えてから、タップされたのと同じように開けはじめる
   useEffect(() => {
@@ -225,34 +246,40 @@ export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = f
       */}
       <div className="result-veil" aria-hidden="true" style={veilStyle} />
 
-      {opened && (
-        <div className="result-items">
-          <img className="result-items__sock" src={result.sock.image} alt={result.sock.name} />
-          <div
-            ref={letterRef}
-            className={`result-items__letter${leaving !== null ? " is-leaving" : ""}${growing ? " is-growing" : ""}`}
-            style={leaving ?? undefined}
-          >
-            <p className="result-items__letter-name">{result.sock.name}</p>
-            <p className={`result-items__letter-msg${longMessage ? " result-items__letter-msg--long" : ""}`}>
-              {message}
-            </p>
-          </div>
-          <div className="result-buttons" aria-hidden={phase !== "done"}>
-            <button type="button" onClick={handleAgain} disabled={phase !== "done" || leaving !== null}>
-              もう一度
-            </button>
-            <button
-              type="button"
-              className="result-buttons__share"
-              onClick={() => setSharing(true)}
-              disabled={phase !== "done" || leaving !== null}
-            >
-              シェア
-            </button>
-          </div>
+      {/*
+        靴下と手紙は、小包が置かれた時から、見えないほど薄くして置いておく（開くまでは index.css で薄くし、触れなくする）。
+        光が広がる重い所で初めて描くと、スマホでは描けずに白い枠になることがあるので、落ち着いている間に先に描いておく。
+      */}
+      <div className="result-items" aria-hidden={!opened}>
+        <img
+          className={`result-items__sock${settled ? " is-settled" : ""}`}
+          src={result.sock.image}
+          alt={result.sock.name}
+        />
+        <div
+          ref={letterRef}
+          className={`result-items__letter${leaving !== null ? " is-leaving" : ""}${growing ? " is-growing" : ""}`}
+          style={leaving ?? undefined}
+        >
+          <p className="result-items__letter-name">{result.sock.name}</p>
+          <p className={`result-items__letter-msg${longMessage ? " result-items__letter-msg--long" : ""}`}>
+            {message}
+          </p>
         </div>
-      )}
+        <div className="result-buttons" aria-hidden={phase !== "done"}>
+          <button type="button" onClick={handleAgain} disabled={phase !== "done" || leaving !== null}>
+            もう一度
+          </button>
+          <button
+            type="button"
+            className="result-buttons__share"
+            onClick={() => setSharing(true)}
+            disabled={phase !== "done" || leaving !== null}
+          >
+            シェア
+          </button>
+        </div>
+      </div>
 
       {sharing && (
         <ShareDialog
