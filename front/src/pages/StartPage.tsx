@@ -15,6 +15,8 @@ export function StartPage({ onStart }: Props) {
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // キーボードを閉じてから進む（出したままだと、iPad などで書く画面の位置がずれたまま残る。keyboardScroll.ts）
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     onStart(name);
   }
 
