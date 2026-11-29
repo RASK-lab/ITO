@@ -8,6 +8,8 @@ import "./SendAnimation.css";
 const TOTAL_MS = 5600;
 /** 封蝋を押し終わってから、次の画面へ進むまでの間（ミリ秒） */
 const HOLD_MS = 450;
+/** 動き出す前に、止めたまま画面に描かせるコマ数（演出の紙の絵を、確実に 1 度描かせるため） */
+const PREP_FRAMES = 4;
 /** 演出を出す場所（front/src/pages/LetterStage.tsx が、紙と同じ位置・大きさで置いている箱） */
 export const SEND_ROOT_ID = "send-root";
 
@@ -444,12 +446,37 @@ export function SendAnimation({ drawingImage, onDone }: Props) {
   const outEnvRef = useRef<HTMLDivElement>(null);
   const outEdgeRef = useRef<HTMLDivElement>(null);
   const animRef = useRef<HTMLDivElement>(null);
+  /**
+   * 動き出してよいか。出した直後は、止めたまま（.is-prep）、もとの紙も見せたままにしておき、
+   * 絵を描ける状態にして、何コマか画面に描かせてから動かす。
+   * すぐに動かすと、スマホ（とくにリロードした直後）では、演出の紙の絵がまだ描けていない数コマの間、
+   * もとの紙だけが消えて、書いた「と」の白地が四角く浮いて見えるため。
+   */
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const anim = animRef.current;
+    if (!anim) return;
+    let alive = true;
+    const images = Array.from(anim.querySelectorAll("img"));
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    void Promise.all(images.map((image) => image.decode().catch(() => undefined)))
+      .then(async () => {
+        for (let i = 0; i < PREP_FRAMES; i++) await nextFrame();
+      })
+      .then(() => {
+        if (alive) setReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // 束の下からすべり出る動き。位置が画面の大きさで決まるので、ここでコマを作って動かす（ほかの動きは CSS）
   useEffect(() => {
     const env = outEnvRef.current;
     const edge = outEdgeRef.current;
-    if (!root || !env || !edge) return;
+    if (!ready || !root || !env || !edge) return;
     const frames = slideFrames(root);
     env.parentElement?.style.setProperty("--b", `${frames.b}px`);
     const timing: KeyframeAnimationOptions = {
@@ -460,31 +487,32 @@ export function SendAnimation({ drawingImage, onDone }: Props) {
     };
     const animations = [env.animate(frames.env, timing), edge.animate(frames.edge, timing)];
     return () => animations.forEach((animation) => animation.cancel());
-  }, [root]);
+  }, [root, ready]);
 
   // 紙のしなり（畳む・運ぶ・差し入れる・蓋の開け閉め）と、高さに合わせて動く影。形と影の位置を、
   // 同じ台本（SCRIPT）から計算して出すので、ここでコマを作って動かす
   useEffect(() => {
     const anim = animRef.current;
-    if (!root || !anim) return;
+    if (!ready || !root || !anim) return;
     const u = root.getBoundingClientRect().height / 100;
     const timing: KeyframeAnimationOptions = { duration: TOTAL_MS, easing: "linear", fill: "both" };
     const animations = Array.from(paperTracks(anim, u), ([el, frames]) => el.animate(frames, timing));
     return () => animations.forEach((animation) => animation.cancel());
-  }, [root]);
+  }, [root, ready]);
 
   useEffect(() => {
+    if (!ready) return;
     // 「動きを減らす」設定のときは、演出を飛ばす
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(onDone, reduced ? 0 : TOTAL_MS + HOLD_MS);
     return () => window.clearTimeout(timer);
-    // onDone は呼ぶ側で毎回作り直されるので、最初の 1 回だけで時刻を決める
+    // onDone は呼ぶ側で毎回作り直されるので、動き出した時の 1 回だけで時刻を決める
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready]);
 
   if (!root) return null;
   return createPortal(
-    <div className="send-anim" aria-hidden="true" ref={animRef}>
+    <div className={`send-anim${ready ? "" : " is-prep"}`} aria-hidden="true" ref={animRef}>
       {/*
         束の下からすべり出て、置き場所に着くまでの、閉じた封筒。机の絵と同じ大きさの入れ物の中で動かし、
         便箋のいちばん上の 1 枚の範囲だけ切って描かない（便箋の下から出てくるように見える）。
