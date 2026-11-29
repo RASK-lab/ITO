@@ -92,6 +92,14 @@
   visibility: visible;
 }
 
+/*
+ * 演出の間（と、その直前の下ごしらえ。FlyAway.tsx の warmFlight）、背景の箱を、動かす層として先に用意させておく。
+ * 用意していないと、見上げる動きが始まった所で層を作って描き直すので、一瞬止まって見える。
+ */
+.desk-pan.is-flying {
+  will-change: transform;
+}
+
 .sky-opening {
   position: absolute;
   left: var(--open-left);

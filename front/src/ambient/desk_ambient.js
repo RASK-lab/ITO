@@ -319,7 +319,8 @@ export function createDeskAmbient(canvas, options = {}) {
     let w = Math.round((canvas.clientWidth || iw) * dpr), h = Math.round((canvas.clientHeight || ih) * dpr);
     const s = Math.min(1, (iw * opt.maxScale) / w, (ih * opt.maxScale) / h);
     w = Math.max(1, Math.round(w * s)); h = Math.max(1, Math.round(h * s));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; return true; }
+    return false;
   }
 
   // ---------------------------------------------------------------- 1 コマ描く
@@ -407,7 +408,11 @@ export function createDeskAmbient(canvas, options = {}) {
   // ---------------------------------------------------------------- 画面の状態
   const onVis = () => { pageVisible = !document.hidden; kick(); };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { resize(); if (!rafId) draw(); }) : null;
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    // 大きさを変えると canvas は真っ黒に消えるので、次のコマを待たずに、ここで（画面に出る前に）描き直す。
+    // 待つと、スマホでアドレスバーが動いて大きさが変わり続ける間、黒いコマが挟まって「ばちばち」する
+    if (resize() || !rafId) draw();
+  }) : null;
   if (ro) ro.observe(canvas);
   const io = (opt.autoPause && typeof IntersectionObserver === 'function')
     ? new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; kick(); }) : null;
