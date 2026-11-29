@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { SavedDrawing } from "../api/drawings";
 import { ShareDialog } from "../components/ShareDialog";
 import { isLongMessage, letterMessage } from "../resultMessage";
+import { preloadImage } from "../preloadImages";
 
 /**
  * 小包を開ける流れ。
@@ -68,7 +69,16 @@ type Props = {
   autoOpen?: boolean;
   /** 段が替わるたびに呼ばれる（重い演出の間、裏の WebGL を手放すのに使う。WritePage.tsx） */
   onPhase?: (phase: ResultPhase) => void;
+  /**
+   * この画面の小包が描けて、見せた時（同じ描画の中で呼ぶ）。夜の机の上に置いておいた小包を、ここで外す（WritePage.tsx）。
+   */
+  onShown?: () => void;
 };
+
+/** 小包の絵（紐・封蝋・包み紙）。見せる前に、描ける状態にしておく */
+const PARCEL_IMAGES = ["/pic/parcel-twine.png", "/pic/parcel-seal.png", "/pic/parcel-wrap.png"];
+/** 絵が描ける状態になってから、薄く置いたまま画面に描かせるコマ数 */
+const PARCEL_PREP_FRAMES = 3;
 
 /**
  * 靴下が出きってから、靴下を描き直させるまでの間（ミリ秒）。
@@ -94,9 +104,35 @@ const AUTO_OPEN_DELAY_MS = 650;
  * 「もう一度」を押すと、靴下が消え、手紙が書く画面の紙（.start-letter）の位置と大きさまで広がって、
  * そのまま書く画面の紙になる（その上に、書く画面の中身がじわっと現れる。WritePage と index.css の paper-ghost）。
  */
-export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = false, onPhase }: Props) {
+export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = false, onPhase, onShown }: Props) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [settled, setSettled] = useState(false);
+
+  /*
+   * 夜の机の上の小包から、この画面の小包へ引き継ぐ所。出した直後は、この画面の小包を見えないほど薄く置いて（.is-prep）、
+   * 紐と封蝋を描かせ、描けてから見せて、机の上の小包を外す。
+   * すぐに入れ替えると、iPad などでは、紐（SVG）と封蝋が 1 コマ遅れて描かれ、包み紙だけの小包が一瞬見える（かくっとなる）。
+   */
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    void Promise.all(PARCEL_IMAGES.map((src) => preloadImage(src)))
+      .then(async () => {
+        for (let i = 0; i < PARCEL_PREP_FRAMES; i++) await nextFrame();
+      })
+      .then(() => {
+        if (alive) setShown(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (shown) onShown?.();
+    // 見せた時の 1 回だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
 
   useEffect(() => {
     onPhase?.(phase);
@@ -187,7 +223,7 @@ export function ResultPage({ result, drawingImage, onAgain, onLeft, autoOpen = f
   const longMessage = isLongMessage(message);
 
   return (
-    <div className={`result-scene result-scene--${phase}${leaving !== null ? " is-leaving" : ""}`}>
+    <div className={`result-scene result-scene--${phase}${leaving !== null ? " is-leaving" : ""}${shown ? "" : " is-prep"}`}>
       {/* 小包。包み紙（左右の半分）・紐・封蝋を別々に置いて、段ごとに動かす */}
       {phase !== "done" && (
         <div className="result-stage">
