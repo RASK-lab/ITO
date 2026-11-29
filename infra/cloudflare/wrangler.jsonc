@@ -55,13 +55,18 @@
   ],
 
 
+  // 独自ドメイン。デプロイすると、DNS のレコードと HTTPS の証明書を Cloudflare が作る
+  "routes": [
+    { "pattern": "rask-lab.com", "custom_domain": true }
+  ],
+
   "observability": {
     "enabled": true
   },
 
   "vars": {
     // Claude にくつしたの画像を見せるための、公開しているサイトの URL
-    "SOCK_IMAGE_BASE_URL": "https://hackathon-ito-app.team-kutsushita.workers.dev",
+    "SOCK_IMAGE_BASE_URL": "https://rask-lab.com",
 
     // ===== 調整用。ここを変えてデプロイすれば、コードを変えずに切り替わる =====
     // uvicorn のプロセスの数。上の containers の instance_type の vCPU に合わせる
