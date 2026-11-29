@@ -41,6 +41,10 @@ export type DeskAmbient = {
   }): Promise<void>;
   /** 絵を、canvas や読み込み済みの画像から、その場で差し替える（毎コマ呼んでよい） */
   setImageSource(source: TexImageSource): boolean;
+  /** GPU に載せた絵と描く場所を手放す（止まった写しを重ねるので、見た目は変わらない）。手放せたら true */
+  release(options?: { still?: boolean }): boolean;
+  /** release() で手放した物を作り直す。作り直して 1 コマ描いたら解決する */
+  restore(): Promise<void>;
   destroy(): void;
 };
 

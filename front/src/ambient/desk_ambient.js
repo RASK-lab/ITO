@@ -232,6 +232,8 @@ export function createDeskAmbient(canvas, options = {}) {
   let gl = null, glVersion = 0, res = null, images = null, contextLost = false;
   let fps = 0, fpsFrames = 0, fpsSince = 0;
   let lastError = null, renderer = '';
+  // release() / restore() 用: 最後に渡された絵（作り直したあと、もう一度載せる）、手放す仕組み、手放している間に見せる止まった写し
+  let lastSrc = null, loseExt = null, still = null;
 
   const mq = (opt.respectReducedMotion && typeof matchMedia === 'function') ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   let reduced = !!(mq && mq.matches);
@@ -411,7 +413,21 @@ export function createDeskAmbient(canvas, options = {}) {
     ? new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; kick(); }) : null;
   if (io) io.observe(canvas);
   const onLost = (e) => { e.preventDefault(); contextLost = true; res = null; if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } };
-  const onRestored = () => { contextLost = false; try { initGL(); } catch (e) { lastError = e; } kick(); };
+  const onRestored = () => {
+    contextLost = false;
+    try { initGL(); } catch (e) { lastError = e; }
+    // setImageSource で渡されていた絵を、もう一度載せる（作り直した直後は、最初に読んだ絵に戻っているため）。
+    // 手放した canvas（大きさ 0）は載せない
+    if (gl && res && lastSrc && !(lastSrc.width === 0 || lastSrc.height === 0)) {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, res.tex.img);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, lastSrc);
+    }
+    kick();
+  };
+  function removeStill() { if (still) { still.width = 0; still.height = 0; still.remove(); still = null; } }
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
 
@@ -439,6 +455,7 @@ export function createDeskAmbient(canvas, options = {}) {
      *  例: 昼から夜へ少しずつ変わる絵を 2D の canvas で作って渡す。大きさは元の絵と同じであること。
      *  file:// では、data URL で読んだ絵だけで作った canvas でないと渡せない */
     setImageSource(src) {
+      if (src) lastSrc = src;
       if (!gl || !res || contextLost || !src) return false;
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, res.tex.img);
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
@@ -487,8 +504,57 @@ export function createDeskAmbient(canvas, options = {}) {
       time = keep[0]; gain = keep[1]; draw();
       return ms;
     },
+    /** GPU に載せた絵と描く場所を手放す（スマホで、重い演出の間だけメモリを空けるため）。
+     *  手放す直前の 1 コマを、止まった写し（2D の canvas）にして、同じ位置に重ねておくので、見た目は変わらない。
+     *  手放している間は動かない。restore() で作り直す。手放せたら true。
+     *  画面に映っていない canvas なら release({ still: false }) で、写しを作らない */
+    release(o) {
+      if (destroyed || !gl || !res || contextLost || loseExt) return false;
+      const ext = gl.getExtension('WEBGL_lose_context');
+      if (!ext) return false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (o && o.still === false) { loseExt = ext; ext.loseContext(); return true; }
+      // 描いた直後（同じ処理の中）なら、WebGL の canvas の中身を写せる
+      draw();
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width; copy.height = canvas.height;
+      copy.className = canvas.className;
+      copy.style.cssText = canvas.style.cssText;
+      copy.setAttribute('aria-hidden', 'true');
+      const c2 = copy.getContext('2d');
+      if (!c2) return false;
+      c2.drawImage(canvas, 0, 0);
+      canvas.after(copy);
+      still = copy;
+      loseExt = ext;
+      ext.loseContext();
+      return true;
+    },
+    /** release() で手放した物を作り直し、1 コマ描いてから、止まった写しを外す。作り直したら解決する */
+    restore() {
+      if (destroyed || !loseExt) { removeStill(); return Promise.resolve(); }
+      const ext = loseExt;
+      loseExt = null;
+      return new Promise((resolve) => {
+        const done = () => {
+          canvas.removeEventListener('webglcontextrestored', done);
+          draw();
+          removeStill();
+          resolve();
+        };
+        const go = () => {
+          // 部品の側の onRestored（作り直す）が先に呼ばれ、そのあとに done が呼ばれる
+          canvas.addEventListener('webglcontextrestored', done);
+          ext.restoreContext();
+        };
+        // 手放した知らせ（webglcontextlost）は少し遅れて届く。届く前に呼ばれたら、届いてから作り直す
+        if (contextLost) go();
+        else canvas.addEventListener('webglcontextlost', () => setTimeout(go, 0), { once: true });
+      });
+    },
     destroy() {
       destroyed = true;
+      removeStill();
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
