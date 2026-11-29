@@ -11,7 +11,7 @@
     <!--
       最初の読み込みの間に出す幕（ローディング）。React より先に出したいので、ここに直接書く。
       便箋の色の上で、インクの「と」が書かれては消える。下の細い線が、読み込めた割合。
-      最初の画面で使う絵（机・紙・そよ風の素材）と書体が揃い、アプリが描かれたら、幕を消す。
+      最初の画面で使う絵（机・紙・そよ風の素材）と、封筒に入れる演出の絵と、書体が揃い、アプリが描かれたら、幕を消す。
     -->
     <style>
       #boot { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
@@ -49,7 +49,11 @@
       // 最初の画面の絵を先に読み込んでおき（読んだ絵はブラウザに残るので、アプリはそれを使う）、
       // 揃ってアプリも描かれたら幕を消す。どれかが読めなくても、時間切れでも、幕は必ず消す。
       (function () {
-        var IMAGES = ["/desk-bg.png", "/letter-bg-soft.png", "/ambient/shade.png", "/ambient/mask_a.png", "/ambient/mask_b.png"];
+        // 後半は、手紙を畳んで封筒に入れる演出の絵（front/src/preloadImages.ts の SEND_IMAGES と合わせる）。
+        // スタート画面を出てから読みはじめると、スマホでは封筒に入れる所で絵が間に合わず、白く飛ぶことがあるため、ここで読んでおく
+        var IMAGES = ["/desk-bg.png", "/letter-bg-soft.png", "/ambient/shade.png", "/ambient/mask_a.png", "/ambient/mask_b.png",
+          "/send/env_side.png", "/send/env_body_soft.png", "/send/env_front_soft.png", "/send/env_flap_closed_shadow.png",
+          "/send/env_flap_closed_soft.png", "/send/env_flap.png", "/send/seal.png"];
         var GIVE_UP_MS = 20000;
         var boot = document.getElementById("boot");
         var bar = document.getElementById("boot-bar");
@@ -59,10 +63,18 @@
         var start = Date.now();
         var finished = false;
         function step() { done += 1; }
+        // 読んだ絵は手放さずに持っておく（手放すと、ブラウザがデコードした中身を捨てやすく、演出の時に読み直しになる）
+        var kept = (window.__itoBootImages = []);
         IMAGES.forEach(function (url) {
           var img = new Image();
-          img.onload = img.onerror = step;
+          img.decoding = "async";
+          img.onload = function () {
+            // 読めたら、描ける状態（デコード済み）にしてから数える
+            (img.decode ? img.decode() : Promise.resolve()).then(step, step);
+          };
+          img.onerror = step;
           img.src = url;
+          kept.push(img);
         });
         (document.fonts ? document.fonts.ready : Promise.resolve()).then(step, step);
         function appReady() {

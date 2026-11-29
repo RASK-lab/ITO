@@ -27,6 +27,7 @@ export function preloadImage(src: string, high = false): Promise<void> {
 /**
  * 手紙を畳んで封筒に入れる演出（SendAnimation）と、封筒を飛ばす演出（FlyAway）で使う絵。
  * SendAnimation.tsx・SendAnimation.css・FlyAway.tsx で使っている物と合わせる。
+ * 最初の読み込みの幕（front/index.html の IMAGES）でも同じ絵を読んでいるので、変えたらそちらも合わせる。
  */
 const SEND_IMAGES = [
   "/letter-bg-soft.png",

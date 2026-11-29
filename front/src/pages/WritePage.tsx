@@ -5,7 +5,7 @@ import { saveDrawing } from "../api/drawings";
 import type { SavedDrawing } from "../api/drawings";
 import { FlyAway } from "../components/FlyAway";
 import { SendAnimation } from "../components/SendAnimation";
-import { getDeskAmbient, showDeskParcel } from "../components/flyStage";
+import { getDeskAmbient, getWindowAmbient, showDeskParcel } from "../components/flyStage";
 import { drawNightWindow, isDeskNight, preloadNight, returnDeskToDay, setDeskNight } from "../components/nightFlow";
 import { WritingCanvas } from "../components/WritingCanvas";
 import type { WritingCanvasHandle } from "../components/WritingCanvas";
@@ -13,6 +13,7 @@ import { addOwnedSock } from "../ownedSocks";
 import { preloadImage } from "../preloadImages";
 import { displayUserName } from "../userName";
 import { ResultPage } from "./ResultPage";
+import type { ResultPhase } from "./ResultPage";
 import { WaitingPage } from "./WaitingPage";
 import "./SkipControl.css";
 import "./WriteFooter.css";
@@ -23,6 +24,11 @@ const FULL_MESSAGE =
 
 /** 夜の机から昼の机へ戻る長さ（ミリ秒。確定値）。index.css の、紙が現れる長さと合わせる */
 const TO_DAY_MS = 2000;
+/**
+ * 靴下が出きってから、手放した机のそよ風（WebGL）を作り直すまでの間（ミリ秒）。
+ * ResultPage の SOCK_SETTLE_MS（靴下を描き直させる）より前にする。
+ */
+const DESK_RESTORE_MS = 300;
 
 /** スキップの暗転: 暗くなりきるまで・暗いまま置く間（ミリ秒）。SkipControl.css の .skip-veil と合わせる */
 const SKIP_VEIL_IN_MS = 320;
@@ -125,11 +131,32 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
   // 結果の画面を出している間は、机のそよ風を止める（夜の机の絵のまま、そっと止まる）。
   // 動かし続けると、スマホ・iPad では、光が広がって靴下が出る瞬間に GPU が足りなくなり、靴下が真っ白な枠になるため。
   // 結果の画面を外したら、また動かす（昼へ戻る間の絵は、止まっていても nightFlow.ts が描く）
+  //
+  // 止めるだけでは、GPU に載せた絵（そよ風 1 つで約 40MB）は残る。スマホでは、それで足りなくなり、靴下が白い枠のまま戻らない。
+  // そこで、結果の画面の間は WebGL ごと手放す（desk_ambient.js の release）。
+  //   窓のそよ風: 結果の画面では映らないので、出た時に手放し、結果の画面を外したら作り直す
+  //   机のそよ風: 小包を開けはじめた時に手放し（止まった写しを重ねるので、見た目は変わらない）、靴下が出きったら作り直す
+  //              （「もう一度」で昼へ戻る動きは、机のそよ風で描くので、それまでに戻しておく。handleResultPhase）
+  const deskRestoreRef = useRef(0);
   useEffect(() => {
     if (!hasResult) return;
     getDeskAmbient()?.stop();
-    return () => getDeskAmbient()?.start();
+    getWindowAmbient()?.release({ still: false });
+    return () => {
+      window.clearTimeout(deskRestoreRef.current);
+      void getDeskAmbient()?.restore();
+      void getWindowAmbient()?.restore();
+      getDeskAmbient()?.start();
+    };
   }, [hasResult]);
+  function handleResultPhase(phase: ResultPhase) {
+    if (phase === "untying") {
+      getDeskAmbient()?.release();
+    } else if (phase === "done") {
+      window.clearTimeout(deskRestoreRef.current);
+      deskRestoreRef.current = window.setTimeout(() => void getDeskAmbient()?.restore(), DESK_RESTORE_MS);
+    }
+  }
   /** 演出が終わったことを handleConfirm に知らせる */
   const animationDoneRef = useRef<(() => void) | null>(null);
 
@@ -355,6 +382,7 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
             onAgain={handleAgain}
             onLeft={handleLeft}
             autoOpen={result.autoOpen}
+            onPhase={handleResultPhase}
           />
         ) : (
           waiting && <WaitingPage />

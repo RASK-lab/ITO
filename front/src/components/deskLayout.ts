@@ -73,8 +73,12 @@ export function applyDeskLayout(scene: HTMLElement, layout: DeskLayout) {
     names.forEach((name) => scene.style.removeProperty(name));
     return;
   }
-  scene.style.setProperty("--bg-w", `${layout.width}px`);
-  scene.style.setProperty("--bg-h", `${layout.height}px`);
+  // 箱の大きさは、px で固定せず、CSS の画面の単位（vw・dvh）で渡す。スマホでは、アドレスバーが出たり引っ込んだりして、
+  // JS で測った高さ（innerHeight）と、場面の高さ（100dvh）が食い違うことがある。px で渡すと箱が場面より低くなり、
+  // 上の端に、詰めていない下の絵が帯のように見えて、窓の桟が食い違う
+  const aspect = layout.width / layout.height;
+  scene.style.setProperty("--bg-w", `max(100vw, calc(100dvh * ${aspect}))`);
+  scene.style.setProperty("--bg-h", `max(100dvh, calc(100vw / ${aspect}))`);
   scene.style.setProperty("--open-left", `${layout.percentX(OPENING_X.left)}%`);
   scene.style.setProperty(
     "--open-width",
