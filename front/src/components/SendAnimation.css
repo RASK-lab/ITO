@@ -52,13 +52,29 @@
   aspect-ratio: 2 / 3;
 }
 
-/* 演出の間、もとの紙と中身を隠す */
-.start-scene:has(.send-anim) .start-letter {
+/* 演出の間、もとの紙と中身を隠す（動き出す前の下ごしらえ .is-prep の間は、まだ隠さない） */
+.start-scene:has(.send-anim:not(.is-prep)) .start-letter {
   background-image: none;
   filter: none;
 }
 
-.start-scene:has(.send-anim) .letter-layer--write > * {
+.start-scene:has(.send-anim:not(.is-prep)) .letter-layer--write > * {
+  visibility: hidden;
+}
+
+/*
+ * 動き出す前の下ごしらえ（SendAnimation.tsx の ready）。演出の部品を、はじめの形で止めたまま置いて、絵を描かせておく。
+ * 下にもとの紙が見えているので、演出の紙が描けるのが遅れても、紙が消えたりはしない。
+ * 書いた「と」は、もとの紙の上の線を見せる（演出の「と」の白地は、演出の紙が描けるまで乗算で消えず、白い四角に見えるため）。
+ * 束の下からすべり出る封筒は、動きを付けるまで位置が決まらないので隠す。
+ */
+.send-anim.is-prep,
+.send-anim.is-prep * {
+  animation-play-state: paused !important;
+}
+
+.send-anim.is-prep .send-sheet img,
+.send-anim.is-prep .send-out {
   visibility: hidden;
 }
 
