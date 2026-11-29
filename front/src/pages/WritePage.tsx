@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Brush } from "../brushes";
 import { saveDrawing } from "../api/drawings";
@@ -122,12 +122,9 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
     };
   }, [fresh]);
 
-  // 結果の画面が出たら、夜の机の上に置いておいた小包を外す（結果の画面の小包が、同じ位置・同じ見た目で引き継ぐ）。
-  // 結果の画面が画面に入るのと同じ描画で外すので、小包が消える・二重に見える、が起きない
+  // 夜の机の上に置いておいた小包は、結果の画面の小包が描けて見えた時に外す（ResultPage の onShown。同じ位置・同じ見た目で引き継ぐ）。
+  // 見えたのと同じ描画で外すので、小包が消える・二重に見える、が起きない
   const hasResult = result !== null;
-  useLayoutEffect(() => {
-    if (hasResult) showDeskParcel(false);
-  }, [hasResult]);
   // 結果の画面を出している間は、机のそよ風を止める（夜の机の絵のまま、そっと止まる）。
   // 動かし続けると、スマホ・iPad では、光が広がって靴下が出る瞬間に GPU が足りなくなり、靴下が真っ白な枠になるため。
   // 結果の画面を外したら、また動かす（昼へ戻る間の絵は、止まっていても nightFlow.ts が描く）
@@ -383,6 +380,7 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
             onLeft={handleLeft}
             autoOpen={result.autoOpen}
             onPhase={handleResultPhase}
+            onShown={() => showDeskParcel(false)}
           />
         ) : (
           waiting && <WaitingPage />

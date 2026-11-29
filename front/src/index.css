@@ -1179,6 +1179,14 @@ body.paper-away .start-center {
   cursor: default;
 }
 
+/*
+ * 夜の机の上の小包から引き継ぐ前の下ごしらえ（ResultPage.tsx の shown）。見えないほど薄く置いて、紐と封蝋を描かせておく。
+ * 0 にすると描かれないことがあるので、ごく薄くする（下の机の上の小包が、そのまま見えている）。
+ */
+.result-scene.is-prep .result-parcel {
+  opacity: 0.001;
+}
+
 .result-parcel:focus-visible {
   outline: 2px solid rgba(240, 210, 155, 0.7);
   outline-offset: 4px;
