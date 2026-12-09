@@ -119,9 +119,9 @@ export default {
     }
 
     // (F) トップを開いたら、裏でコンテナを起こしておく（画面の表示は待たせない）
-    if (request.method === "GET" && url.pathname === "/") {
-      ctx.waitUntil(wakeBackend(env));
-    }
+    // if (request.method === "GET" && url.pathname === "/") {
+    //   ctx.waitUntil(wakeBackend(env));
+    // }
 
     return env.ASSETS.fetch(request);
   },
