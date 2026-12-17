@@ -9,8 +9,29 @@ interface Env {
   DRAWINGS: R2Bucket; // (B) wrangler.jsonc の r2_buckets
   DB: D1Database; // (B) wrangler.jsonc の d1_databases
   ANTHROPIC_API_KEY?: string; // (F) wrangler secret。無ければ AI なし（テンプレートの文）
+  TURNSTILE_SECRET_KEY?: string; // (H) wrangler secret。確定のときに人間かを確かめる
   BACKEND_WORKERS?: string; // (G) wrangler.jsonc の vars。uvicorn のプロセスの数
   [name: string]: unknown; // (G) そのほかの vars（PASS_TO_CONTAINER で選んで渡す）
+}
+
+async function verifyTurnstile(request: Request, env: Env): Promise<boolean> {
+  const token = request.headers.get("X-Turnstile-Token");
+  if (!token || !env.TURNSTILE_SECRET_KEY) return false; // キーが無いときも通さない
+  const form = new FormData();
+  form.append("secret", env.TURNSTILE_SECRET_KEY);
+  form.append("response", token);
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (ip) form.append("remoteip", ip);
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: form,
+    });
+    const data = (await res.json()) as { success: boolean };
+    return data.success;
+  } catch {
+    return false;
+  }
 }
 
 const PASS_TO_CONTAINER = ["SOCK_IMAGE_BASE_URL", "JUDGE_AI_BUDGET_S", "LLM_TIMEOUT_S"];
@@ -114,9 +135,20 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
+      // (H) 確定はコンテナに渡す前に Turnstile で確かめる（ボットならコンテナを起こさない）
+      if (url.pathname === "/api/drawings" && request.method === "POST") {
+        if (!(await verifyTurnstile(request, env))) {
+          return json({ error: "turnstile failed" }, 403);
+        }
+      }
       const container = getContainer(env.BACKEND, "backend");
       return container.fetch(request);
     }
+
+    // if (url.pathname.startsWith("/api/")) {
+    //   const container = getContainer(env.BACKEND, "backend");
+    //   return container.fetch(request);
+    // }
 
     // (F) トップを開いたら、裏でコンテナを起こしておく（画面の表示は待たせない）
     // if (request.method === "GET" && url.pathname === "/") {
