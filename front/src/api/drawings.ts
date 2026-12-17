@@ -36,10 +36,11 @@ const TARGET = "と";
 export async function saveDrawing(
   drawing: Drawing,
   userName: string,
+  turnstileToken: string,
 ): Promise<SavedDrawing> {
   const response = await fetch("/api/drawings", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Turnstile-Token": turnstileToken },
     // 応答が返らないまま止まらないよう、待つ時間に上限を置く。
     // 応答はふつう 5 秒以内（分析。back/src/judge）で、演出（約 16 秒で夜になりきる）の裏で届く。
     // 遅いときは、夜の窓を見上げたまま待つ（FlyAway.tsx）。それでも 30 秒を超えたら、失敗として書く画面へ戻す。

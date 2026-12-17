@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { saveDrawing } from "../api/drawings";
 import type { SavedDrawing } from "../api/drawings";
 import { BRUSHES, loadBrush, saveBrush } from "../brushes";
@@ -115,6 +116,9 @@ function fmt(value: number | null | undefined, digits = 2) {
 
 export function AnalysisPage() {
   const canvasRef = useRef<WritingCanvasHandle>(null);
+  const turnstileRef = useRef<TurnstileInstance>(null);
+  /** Turnstile のトークン（書く画面と同じ。1 回きりで、無いあいだは確定を押せない） */
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
@@ -151,13 +155,16 @@ export function AnalysisPage() {
 
   async function handleConfirm() {
     const drawing = canvasRef.current?.exportDrawing();
-    if (!drawing) return;
+    const token = turnstileToken;
+    if (!drawing || !token) return;
+    setTurnstileToken(null);
+    turnstileRef.current?.reset();
     setSending(true);
     setError("");
     const started = performance.now();
     try {
       // 本番の画面と同じ確定（15 秒で打ち切る）
-      const saved = await saveDrawing(drawing, "分析ツール");
+      const saved = await saveDrawing(drawing, "分析ツール", token);
       const elapsedMs = Math.round(performance.now() - started);
       let judgment: Judgment | null = null;
       let judgmentError = "";
@@ -240,6 +247,14 @@ export function AnalysisPage() {
           </select>
         </label>
         <WritingCanvas ref={canvasRef} disabled={sending} brush={brush} onChange={(count) => setStrokeCount(count)} />
+        <Turnstile
+          ref={turnstileRef}
+          siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+          options={{ appearance: "interaction-only" }}
+          onSuccess={setTurnstileToken}
+          onExpire={() => setTurnstileToken(null)}
+          onError={() => setTurnstileToken(null)}
+        />
         <div className="actions">
           <button type="button" onClick={() => canvasRef.current?.clear()} disabled={strokeCount === 0 || sending}>
             消去
@@ -247,7 +262,7 @@ export function AnalysisPage() {
           <button type="button" onClick={() => canvasRef.current?.undo()} disabled={strokeCount === 0 || sending}>
             1つ戻る
           </button>
-          <button type="button" onClick={handleConfirm} disabled={strokeCount === 0 || sending}>
+          <button type="button" onClick={handleConfirm} disabled={strokeCount === 0 || sending || !turnstileToken}>
             {sending ? "判定中…" : "確定"}
           </button>
         </div>

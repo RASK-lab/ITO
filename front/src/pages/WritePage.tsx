@@ -17,6 +17,7 @@ import type { ResultPhase } from "./ResultPage";
 import { WaitingPage } from "./WaitingPage";
 import "./SkipControl.css";
 import "./WriteFooter.css";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 
 /** 書ける量の上限に達している間、結果の表示がないときに出す案内 */
 const FULL_MESSAGE =
@@ -58,6 +59,9 @@ type Props = {
 
 export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
   const canvasRef = useRef<WritingCanvasHandle>(null);
+  const turnstileRef = useRef<TurnstileInstance>(null);
+  /** Turnstile のトークン。1 回きり、5 分で切れる。無いあいだは確定を押せない */
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
   const [full, setFull] = useState(false);
   /** 「確定」を押してから、結果か失敗が決まるまで true。その間は待機中の画面を出す。 */
@@ -167,7 +171,11 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
 
   async function handleConfirm() {
     const drawing = canvasRef.current?.exportDrawing();
-    if (!drawing) return;
+    const token = turnstileToken;
+    if (!drawing || !token) return;
+    // トークンは 1 回きりなので、送る前に手放して、次の確定のために取り直す
+    setTurnstileToken(null);
+    turnstileRef.current?.reset();
     setMessage("");
     setSending(true);
     setSkipped(false);
@@ -179,7 +187,7 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
       animationDoneRef.current = resolve;
     });
     setAnimationImage(drawing.image);
-    const saving: Promise<Saved> = saveDrawing(drawing, displayUserName()).then(
+    const saving: Promise<Saved> = saveDrawing(drawing, displayUserName(), token).then(
       (value) => ({ ok: true as const, value }),
       (reason: unknown) => ({ ok: false as const, reason }),
     );
@@ -325,6 +333,16 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
         </button>
       </div>
 
+      {/* 確定の前に人間かを確かめる（Cloudflare Turnstile）。ふだんは見えず、確かめが要るときだけ枠が出る */}
+      <Turnstile
+        ref={turnstileRef}
+        siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+        options={{ appearance: "interaction-only" }}
+        onSuccess={setTurnstileToken}
+        onExpire={() => setTurnstileToken(null)}
+        onError={() => setTurnstileToken(null)}
+      />
+
       {/* 左半分にブラシ、右半分に確定 */}
       <div className="write-actions">
         <button type="button" onClick={onBrush} disabled={sending || leaving} className="write-brush">
@@ -334,7 +352,7 @@ export function WritePage({ onCollection, onHome, brush, onBrush }: Props) {
         <button
           type="button"
           onClick={handleConfirm}
-          disabled={empty || sending || leaving}
+          disabled={empty || sending || leaving || !turnstileToken}
           className="start-form__btn write-confirm"
         >
           確定
