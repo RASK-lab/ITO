@@ -45,6 +45,25 @@ const KEY_PATTERN = /^[a-z0-9_-]+(\/[a-z0-9_.-]+)+$/;
 // /db/query で通す SQL（念のため必要なものだけ）
 const ALLOWED_SQL = [/^\s*INSERT\s+INTO\s+drawings\b/i, /^\s*SELECT\b/i];
 
+// (I) コンテナへ渡す口。ここに無い /api/* は Worker で 404 にし、コンテナを起こさない
+// バックエンドに口を足したら、ここにも 1 行足す（足さないと本番だけ 404 になる）
+// 記録の ID は uuid4().hex の 32 桁の 16 進（back/src/share.py の _ID_PATTERN と同じ）
+const ID = "[0-9a-f]{32}";
+const API_ROUTES: { method: string; path: RegExp }[] = [
+  { method: "POST", path: /^\/api\/drawings$/ }, // 確定（Turnstile で確かめる）
+  { method: "PUT", path: new RegExp(`^/api/drawings/${ID}/card$`) }, // シェア用のカードを預ける
+  { method: "GET", path: new RegExp(`^/api/share/${ID}$`) }, // シェアのページ
+  { method: "GET", path: new RegExp(`^/api/cards/${ID}\\.jpg$`) }, // シェアのカード（og:image）
+  { method: "GET", path: new RegExp(`^/api/analysis/(status|judgments/${ID})$`) }, // 分析ツール
+  { method: "GET", path: /^\/api\/health$/ }, // 起こす用
+];
+
+function isKnownApi(request: Request, pathname: string): boolean {
+  // HEAD は GET と同じ口で受ける（X などのクローラーが先に HEAD で確かめることがあるため）
+  const method = request.method === "HEAD" ? "GET" : request.method;
+  return API_ROUTES.some((route) => route.method === method && route.path.test(pathname));
+}
+
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status });
 }
@@ -135,6 +154,10 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
+      // (I) 知らない口・違うメソッドは、コンテナを起こさずに断る
+      if (!isKnownApi(request, url.pathname)) {
+        return json({ error: "not found" }, 404);
+      }
       // (H) 確定はコンテナに渡す前に Turnstile で確かめる（ボットならコンテナを起こさない）
       if (url.pathname === "/api/drawings" && request.method === "POST") {
         if (!(await verifyTurnstile(request, env))) {
@@ -144,11 +167,6 @@ export default {
       const container = getContainer(env.BACKEND, "backend");
       return container.fetch(request);
     }
-
-    // if (url.pathname.startsWith("/api/")) {
-    //   const container = getContainer(env.BACKEND, "backend");
-    //   return container.fetch(request);
-    // }
 
     // (F) トップを開いたら、裏でコンテナを起こしておく（画面の表示は待たせない）
     // if (request.method === "GET" && url.pathname === "/") {
